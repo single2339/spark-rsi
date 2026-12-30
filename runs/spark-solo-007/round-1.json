@@ -1,0 +1,5 @@
+{
+  "candidate": "HINT2",
+  "rationale": "The replay data show a rank-limited score bonus on the previous target forecast is weakly net-positive at moderate strengths, with 2.0 giving rescued=9 vs damaged=7 and 1.5 giving rescued=6 vs damaged=6. HINT2 is the least invasive version: it only applies when the verified seed and position match, so it cannot perturb mismatched or stale contexts, and the normal Markov argmax plus exact verifier still control acceptance. This targets first-draft hit rate on genuinely submitted windows without gaming coverage, and unlike TAP/TAPALL it does not alter attention or remove the latest target signal, which the marginalization data show is very harmful.",
+  "failure_condition": "If the matched-seed/position gate is rarely satisfied on real prefixes, HINT2 will have negligible effect; if the +2 bonus flips close contests toward stale off-path forecasts more often than it rescues them, first-hit rate and post-first decode speed will regress despite unchanged coverage."
+}

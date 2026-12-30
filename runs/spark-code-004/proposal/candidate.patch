@@ -1,0 +1,47 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -186,6 +186,44 @@
+     a.add(@as(c_int, @intCast(v)));
+ }
+ 
++pub const RoutedRows = struct { x: u64, pick: u64, wts: u64, out: u64, rows: usize };
++
++/// Experimental: pack independent routed row groups into ws, run prompt once, scatter fp32 outputs back.
++/// Caller guarantees disjoint allocated buffers; ws.rows is capacity; groups have contiguous unpadded
++/// bf16[R,D], int32[R,slots], f32[R,slots], distinct f32[R,D] output.
++pub fn promptBatch(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, ws: RoutedRows, groups: []const RoutedRows, limit: f32) !void {
++    if (groups.len == 0) return error.NoGroups;
++    const d: usize = ex.dims;
++    const slots = sc.slots;
++    var total: usize = 0;
++    for (groups) |g| {
++        if (g.rows == 0) return error.NoGroups;
++        total += g.rows;
++    }
++    if (total > ws.rows or total > sc.rows or total < exact_rows) return error.NotAPromptChunk;
++    const xb = d * @sizeOf(u16);
++    const pb = slots * @sizeOf(i32);
++    const wb = slots * @sizeOf(f32);
++    const ob = d * @sizeOf(f32);
++    var off: usize = 0;
++    for (groups) |g| {
++        const dst_x = ws.x + off * xb;
++        const dst_p = ws.pick + off * pb;
++        const dst_w = ws.wts + off * wb;
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_x, g.x, g.rows * xb, s.handle), "pack rows");
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_p, g.pick, g.rows * pb, s.handle), "pack rows");
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_w, g.wts, g.rows * wb, s.handle), "pack rows");
++        off += g.rows;
++    }
++    try prompt(k, s, ex, sc, ws.x, d, ws.pick, ws.wts, ws.out, total, limit);
++    off = 0;
++    for (groups) |g| {
++        const src = ws.out + off * ob;
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
++        off += g.rows;
++    }
++}
++
+ /// routed(x, pick, wts, ex, s, out, R, limit, ACT_F32) on a prompt chunk (R >= 64): out fp32 [R, D] = each row's slots'
+ /// expert outputs weighted by wts, summed in slot order. x bf16 [R, D] (row stride x_stride elements), pick int32 and
+ /// wts fp32 [R, slots] contiguous; every pick an expert id (the shared expert is the last).

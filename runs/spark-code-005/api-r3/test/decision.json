@@ -1,0 +1,13 @@
+{
+  "accept": true,
+  "reason": "gain clears floor",
+  "relative_gains": [
+    0.114421362706844,
+    0.11540625929805959,
+    0.11707595614093447,
+    0.008892166129634616
+  ],
+  "mean_gain": 0.08894893606886817,
+  "heuristic_lower_gain": 0.035566510301209504,
+  "minimum_gain": 0.0
+}

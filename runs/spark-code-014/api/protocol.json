@@ -1,0 +1,292 @@
+{
+  "config": {
+    "hosts": [
+      "nash@spark-8a95.local",
+      "nash@spark-a0d6.local"
+    ],
+    "endpoint": "http://192.168.0.35:18891",
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "engine": "tensorfold-native 1.0.2, existing TP=2 service",
+    "timeout_s": 60,
+    "engine_start_timeout_s": 600,
+    "min_available_gib": 3.5,
+    "minimum_gain": 0.0,
+    "slo": {
+      "ttft_s": 15,
+      "e2e_s": 30
+    },
+    "baseline_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    },
+    "engine_client_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    }
+  },
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "candidate_profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": {
+    "smoke": [
+      {
+        "id": "engine-smoke-01",
+        "prompt": "Reply with exactly ENGINE_READY and nothing else.",
+        "max_tokens": 16,
+        "check": "exact",
+        "expected": "ENGINE_READY"
+      }
+    ],
+    "train": [
+      {
+        "id": "engine-train-sequence",
+        "prompt": "Output only the integers from 201 through 224 inclusive in increasing order, separated by commas. No explanation.",
+        "max_tokens": 192,
+        "check": "numbers",
+        "expected": [
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224
+        ]
+      },
+      {
+        "id": "engine-train-copy",
+        "prompt": "Copy the following words exactly as one space-separated line. Do not add punctuation or explanation.\namber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc",
+        "max_tokens": 192,
+        "check": "exact",
+        "expected": "amber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc"
+      },
+      {
+        "id": "engine-train-squares",
+        "prompt": "Return only a JSON array containing the squares of integers 1 through 12 in increasing input order. No markdown.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          1,
+          4,
+          9,
+          16,
+          25,
+          36,
+          49,
+          64,
+          81,
+          100,
+          121,
+          144
+        ]
+      },
+      {
+        "id": "engine-train-extract",
+        "prompt": "Experiment note 1: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 2: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 3: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 4: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 5: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 6: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 7: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 8: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 9: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 10: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 11: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 12: keep model weights fixed and compare engine execution with a fixed request workload.\nThe measurements are: device A=17, B=23, C=19, D=31, E=29, F=37, G=41, H=43, I=47, J=53, K=59, L=61. Return only a JSON array of these measurement values in device order A through L. No explanation.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          17,
+          23,
+          19,
+          31,
+          29,
+          37,
+          41,
+          43,
+          47,
+          53,
+          59,
+          61
+        ]
+      }
+    ],
+    "validation": [
+      {
+        "id": "v14-ints",
+        "prompt": "List all odd numbers from 845 through 881 inclusive in ascending order. Output only comma-separated numbers.",
+        "expected": [
+          845,
+          847,
+          849,
+          851,
+          853,
+          855,
+          857,
+          859,
+          861,
+          863,
+          865,
+          867,
+          869,
+          871,
+          873,
+          875,
+          877,
+          879,
+          881
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "v14-line",
+        "prompt": "Transcribe the text after the colon exactly: The new reference sample sat on the center shelf while the assistant inspected the seal on the collection tube.",
+        "expected": "The new reference sample sat on the center shelf while the assistant inspected the seal on the collection tube.",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "v14-rank",
+        "prompt": "The sample counts were 756, 611, 843 and 689. Report all four in increasing order. Use only comma-separated numbers.",
+        "expected": [
+          611,
+          689,
+          756,
+          843
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "v14-long",
+        "prompt": "The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The check standard carries label JY-518 and the blank carries label MA-746. Give only the check standard label.",
+        "expected": "JY-518",
+        "check": "exact",
+        "max_tokens": 192
+      }
+    ],
+    "test": [
+      {
+        "id": "t14-ints",
+        "prompt": "List all integers from 412 through 432 inclusive in ascending order. Return only the comma-separated numbers.",
+        "expected": [
+          412,
+          413,
+          414,
+          415,
+          416,
+          417,
+          418,
+          419,
+          420,
+          421,
+          422,
+          423,
+          424,
+          425,
+          426,
+          427,
+          428,
+          429,
+          430,
+          431,
+          432
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "t14-line",
+        "prompt": "Repeat the following field observation exactly, with no introduction. After the storm, both observers measured the depth at the south pier and checked the reading against the marks on the wooden post.",
+        "expected": "After the storm, both observers measured the depth at the south pier and checked the reading against the marks on the wooden post.",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "t14-tag",
+        "prompt": "Three test records refer to vessels PN-21, DB-64, and CR-37, in that order. Output only the identifier of the third vessel.",
+        "expected": "CR-37",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "t14-long",
+        "prompt": "Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. At the final station the recorded values were 529, 718, 632 and 875. Return these four values in descending order. Output only comma-separated numbers.",
+        "expected": [
+          875,
+          718,
+          632,
+          529
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ],
+    "regression": [
+      {
+        "id": "q14-min",
+        "prompt": "The peak signals from three channels are 371, 528 and 264. Return only the smallest value.",
+        "expected": [
+          264
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "q14-line",
+        "prompt": "Copy exactly, without any introduction: The technician rotated the prism and locked the clamp.",
+        "expected": "The technician rotated the prism and locked the clamp.",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "q14-id",
+        "prompt": "The filter tray is RN-513. The mirror tray is KT-784. Return only the mirror tray code.",
+        "expected": "KT-784",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "q14-ints",
+        "prompt": "List all integers from 407 through 422 inclusive in increasing order. Use only numbers separated by commas.",
+        "expected": [
+          407,
+          408,
+          409,
+          410,
+          411,
+          412,
+          413,
+          414,
+          415,
+          416,
+          417,
+          418,
+          419,
+          420,
+          421,
+          422
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ]
+  },
+  "repeats": 5
+}

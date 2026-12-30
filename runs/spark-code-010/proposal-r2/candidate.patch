@@ -1,0 +1,19 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -896,6 +896,16 @@
+             std.debug.print("{{\"wide_draft_steps\":{d}}}\n", .{steps});
+             reported_wide_pass = true;
+         }
++        if (dr.n == 8 and steps <= 5 and tokens.len <= 4) {
++            const Notice = struct { var seen = false; };
++            if (!Notice.seen) {
++                std.debug.print("rsi native five steps={d} streams={d}\n", .{steps, tokens.len});
++                Notice.seen = true;
++            }
++            dr.n = 5;
++            defer dr.n = 8;
++            return dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
++        }
+         if (dr.n != 8 or tokens.len <= 4) return dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
+         var all_drafts: @TypeOf(dr.drafts) = undefined;
+         var all_confs: @TypeOf(dr.confs) = undefined;

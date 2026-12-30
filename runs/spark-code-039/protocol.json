@@ -1,0 +1,55 @@
+{
+  "parent": "035",
+  "next_proposal": "../spark-code-038/revised-proposal.json",
+  "primary": "Rank-strided single AllGather compared with 035. Explicit-copy control also eligible if selected from training before the fresh test. Preserve exact output and mixed-temperature sampling.",
+  "train_order": [
+    [
+      "035",
+      "copy",
+      "stride"
+    ],
+    [
+      "stride",
+      "copy",
+      "035"
+    ],
+    [
+      "copy",
+      "035",
+      "stride"
+    ],
+    [
+      "stride",
+      "035",
+      "copy"
+    ]
+  ],
+  "test_order": [
+    [
+      "original",
+      "035",
+      "stride",
+      "copy"
+    ],
+    [
+      "035",
+      "copy",
+      "original",
+      "stride"
+    ],
+    [
+      "copy",
+      "stride",
+      "035",
+      "original"
+    ],
+    [
+      "stride",
+      "original",
+      "copy",
+      "035"
+    ]
+  ],
+  "repeats": 4,
+  "decision": "Select the highest positive train paired mean versus 035 among train-eligible arms. Freeze it before evaluating validation and independent gates. No substitution using test outcomes."
+}

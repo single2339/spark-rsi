@@ -1,0 +1,1 @@
+    try rd.prefetch(e, &.{ .{ lay.hc_ffn[0], hcFnBytes(c) }, lay.experts.shared_gate, lay.experts.shared_up, .{ lay.gate_w, @as(u64, c.experts) * c.hidden * 2 }, lay.experts.shared_down }, prefetch_budget / 2);

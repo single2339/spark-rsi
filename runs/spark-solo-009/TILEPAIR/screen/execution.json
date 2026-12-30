@@ -1,0 +1,8 @@
+{
+  "head": [
+    "rsi solo TILEPAIR rows=3"
+  ],
+  "worker": [
+    "rsi solo TILEPAIR rows=3"
+  ]
+}

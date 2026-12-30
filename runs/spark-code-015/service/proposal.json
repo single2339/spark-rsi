@@ -1,0 +1,26 @@
+{
+  "target": "adaptive-draft-depth",
+  "hypothesis": "A single sub-6 match is a strong enough signal of a degraded window to clamp the next two >5 requests to 5, since train traces show early short rows are reliable and validation shows one miss often precedes further degradation; misses=2 would delay protection too long.",
+  "source_files": {
+    "zig/kernels/cuda/experts_prefill.cu": "81a5ad039d9ecb50fde615ff6963a2930b95481da61acf4db7978bbd70515afd",
+    "zig/src/core/lane_host.zig": "98810e260080b95f7933283c135c0726c07b02a13cf784b47d19bb39a9947c89",
+    "zig/src/core/lanes/backend.zig": "723cf9740bd8b46fc1ef529e3f2a8556e1883835cf4e7fe2567e94b8fb24d378",
+    "zig/src/families/dsv41/draft.zig": "d51fa1ac1e168b8cbfba1464e37710e798140b446506a96f4f0cb7c7e6d80b1f",
+    "zig/src/families/dsv41/exl3_experts.zig": "e589a15683ea4d471d9af281e846a2c2ff4626b273ad7f7ba7916aff5d7b0caf",
+    "zig/src/families/dsv41/lanes.zig": "1d3d3ec623906f220eac9ada62442659b1de22310a913d406f95dfb36cb3d793",
+    "zig/src/families/dsv41/lanes_main.zig": "04154b1f59d1aaa7ffcd146afac858865f1d5db2c9d04e965c99616c51acca2a",
+    "zig/src/families/dsv41/model.zig": "02ed7129952bb80589fe10958d4e583632af6f199162dad1719f5429fc6c7b9f",
+    "zig/src/families/dsv41/prompt.zig": "74c8f0e3795574a701b498807fc7c3a49489f3f8d0abf6b10c26e549c4f6daa2",
+    "zig/src/families/dsv41/tri_norm.zig": "2292637a2c84e5762d664998a0c6bf5045ae6a8e4df5a9a2c6ad385458382f74",
+    "zig/src/native/cuda.zig": "8e86d5c8b2d465b16b5b6871b31c03ec64918f564e8000d8a1984ac17b10ef4b"
+  },
+  "patch_sha256": "8e766c674fbe6467268f329a6494df4f0c0ed80322395a82494c3a6e73bc2771",
+  "common_parent": "76c691e0967329e0d8ede659ffd35b87dc7ebfd7bf05a2c3b1e152941a8cff71",
+  "parents": [
+    "2d321de2add1444c7957a6f039f9bfd576aa383dffce9faa6b8cbf58cc692012",
+    "6b9970729c3e134e73642e9fb502aed285fbf9f001712c16bb3430b5de8845fc"
+  ],
+  "verify_grouped_prefill": true,
+  "parent_sha256": "b2a936e4b7a4fdc5302c6d1428ea4476a2abf174250fbf10624e9929d8cfc930",
+  "child_sha256": "b5f305fb46bfe280afb20687235464c470a0aeb56346e78bf624ef393bcbc9ac"
+}

@@ -1,0 +1,6 @@
+{
+  "candidate": "EXPERT_FIRST",
+  "rationale": "Trial 1 should target the largest measured phase directly: moe is ~14.7 ms per rank, dominating all other phases by an order of magnitude. EXPERT_FIRST reorders the existing 8 MiB L2 prefetch budget to place the always-used shared expert gate/up weights ahead of router weights, which directly attacks the moe phase's memory-latency exposure without changing arithmetic or byte budget. This is the lowest-risk, highest-leverage patch for the dominant cost.",
+  "prediction": "Modest but real reduction in moe phase latency (a few percent) and a small TPS gain over the 57.45 baseline; quality remains exact since arithmetic and verification are unchanged.",
+  "failure_condition": "No measurable reduction in moe phase time or end-to-end TPS across verification rounds, or any regression in paired output equality/natural EOS, indicating the shared expert weights were already resident or the prefetch ordering does not affect the dominant stall."
+}

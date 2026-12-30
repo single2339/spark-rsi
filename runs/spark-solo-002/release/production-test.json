@@ -1,0 +1,266 @@
+{
+  "rows": [
+    {
+      "id": "0",
+      "text": "抽样偏差源于样本选取机制偏离总体，属系统性偏差，增大样本量也无法消除；随机误差源于抽样偶然性，服从统计分布，样本量增大可减小。例如：调查大学生月消费时只在图书馆发放问卷，遗漏常在外兼职的高消费群体，属抽样偏差；而同一问卷因受访者当天心情不同导致回答波动，属随机误差。区分关键：偏差有方向性且可追溯设计缺陷，随机误差无方向性且可通过重复抽样评估。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 102,
+        "total_tokens": 129,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 46.782625122939,
+        "seconds": 2.281215465,
+        "prefill_seconds": 0.118102274,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.12263536,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "b16565748126",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 65,
+        "drafted": 88,
+        "accepted": 37,
+        "acceptance_rate": 0.42045454545454547,
+        "tokens_per_round": 1.5692307692307692
+      },
+      "queue_s": 1.0410149116069078e-06,
+      "ttft_s": 0.1443295410135761,
+      "e2e_s": 2.303692957997555,
+      "request_s": 2.3036919169826433,
+      "tpot_s": 0.021367453801731516
+    },
+    {
+      "id": "1",
+      "text": "日志、指标、链路追踪是三种互补的可观测手段。日志记录离散事件，解决“发生了什么”的问题，便于排查具体错误、审计和还原现场，但数据量大、成本高。指标是可聚合的数值统计，解决“系统整体是否健康、趋势如何”的问题，适合监控告警和容量规划，但缺乏细节、难以定位根因。链路追踪记录一次请求在分布式系统中的完整调用路径与各环节耗时，解决“慢在哪、错在哪”的问题，适合定位跨服务性能瓶颈和依赖故障。实践中通常三者结合：指标发现异常，链路追踪缩小范围，日志确认细节。新人排查问题时，建议先看指标判断影响面，再用追踪定位环节，最后查日志确认原因。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 25,
+        "completion_tokens": 155,
+        "total_tokens": 180,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 56.617079264452876,
+        "seconds": 2.83802593,
+        "prefill_seconds": 0.113922511,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.118582466,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "ef5ea622d483",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 78,
+        "drafted": 140,
+        "accepted": 77,
+        "acceptance_rate": 0.55,
+        "tokens_per_round": 1.9871794871794872
+      },
+      "queue_s": 6.659829523414373e-07,
+      "ttft_s": 0.13622274997760542,
+      "e2e_s": 2.855535790993599,
+      "request_s": 2.855535125010647,
+      "tpot_s": 0.0176564613052919
+    },
+    {
+      "id": "2",
+      "text": "评价中文问答模型时，事实准确性与引用质量需并重。事实准确性是底线，确保答案本身正确；但若缺乏可靠引用，用户难以验证真伪，模型也可能沦为“自信的幻觉制造者”。引用质量反映模型的信息溯源能力：优质引用应来源权威、与论断直接相关、可追溯且时效合理。仅看准确性，会忽略模型是否“碰巧说对”或编造来源；仅看引用，则可能被形式合规但内容错误的答案误导。二者结合，才能区分“真懂”与“装懂”，推动模型从“给答案”转向“给可验证的答案”，提升中文问答生态的可信度。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 144,
+        "total_tokens": 168,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 53.26260857481261,
+        "seconds": 2.79894872,
+        "prefill_seconds": 0.109964791,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.114749998,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "622703e9f202",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 79,
+        "drafted": 123,
+        "accepted": 65,
+        "acceptance_rate": 0.5284552845528455,
+        "tokens_per_round": 1.8227848101265822
+      },
+      "queue_s": 6.67001586407423e-07,
+      "ttft_s": 0.13156624999828637,
+      "e2e_s": 2.8161245829833206,
+      "request_s": 2.816123915981734,
+      "tpot_s": 0.01877161888104466
+    },
+    {
+      "id": "0",
+      "text": "抽样偏差源于样本选取机制偏离总体，属系统性偏差，增大样本量也无法消除；随机误差源于抽样偶然性，服从统计分布，样本量增大可减小。例如：调查大学生月消费时只在图书馆发放问卷，遗漏常在外兼职的高消费群体，属抽样偏差；而同一问卷因受访者当天心情不同导致回答波动，属随机误差。区分关键：偏差有方向性且可追溯设计缺陷，随机误差无方向性且可通过重复抽样评估。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 102,
+        "total_tokens": 129,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 46.915109798773585,
+        "seconds": 2.274350397,
+        "prefill_seconds": 0.11700931,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.121827189,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "b16565748126",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 65,
+        "drafted": 88,
+        "accepted": 37,
+        "acceptance_rate": 0.42045454545454547,
+        "tokens_per_round": 1.5692307692307692
+      },
+      "queue_s": 5.829788278788328e-07,
+      "ttft_s": 0.1399127079930622,
+      "e2e_s": 2.293222041975241,
+      "request_s": 2.2932214589964133,
+      "tpot_s": 0.02130767202960318
+    },
+    {
+      "id": "1",
+      "text": "日志、指标、链路追踪是三种互补的可观测手段。日志记录离散事件，解决“发生了什么”的问题，便于排查具体错误、审计和还原现场，但数据量大、成本高。指标是可聚合的数值统计，解决“系统整体是否健康、趋势如何”的问题，适合监控告警和容量规划，但缺乏细节、难以定位根因。链路追踪记录一次请求在分布式系统中的完整调用路径与各环节耗时，解决“慢在哪、错在哪”的问题，适合定位跨服务性能瓶颈和依赖故障。实践中通常三者结合：指标发现异常，链路追踪缩小范围，日志确认细节。新人排查问题时，建议先看指标判断影响面，再用追踪定位环节，最后查日志确认原因。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 25,
+        "completion_tokens": 155,
+        "total_tokens": 180,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 56.31149397056965,
+        "seconds": 2.852452588,
+        "prefill_seconds": 0.113018631,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.117970916,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "ef5ea622d483",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 78,
+        "drafted": 140,
+        "accepted": 77,
+        "acceptance_rate": 0.55,
+        "tokens_per_round": 1.9871794871794872
+      },
+      "queue_s": 7.080088835209608e-07,
+      "ttft_s": 0.1358816249994561,
+      "e2e_s": 2.870686250011204,
+      "request_s": 2.8706855420023203,
+      "tpot_s": 0.01775691368826514
+    },
+    {
+      "id": "2",
+      "text": "评价中文问答模型时，事实准确性与引用质量需并重。事实准确性是底线，确保答案本身正确；但若缺乏可靠引用，用户难以验证真伪，模型也可能沦为“自信的幻觉制造者”。引用质量反映模型的信息溯源能力：优质引用应来源权威、与论断直接相关、可追溯且时效合理。仅看准确性，会忽略模型是否“碰巧说对”或编造来源；仅看引用，则可能被形式合规但内容错误的答案误导。二者结合，才能区分“真懂”与“装懂”，推动模型从“给答案”转向“给可验证的答案”，提升中文问答生态的可信度。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 144,
+        "total_tokens": 168,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 53.33438673347067,
+        "seconds": 2.794752364,
+        "prefill_seconds": 0.1091869,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.114077196,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "622703e9f202",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 79,
+        "drafted": 123,
+        "accepted": 65,
+        "acceptance_rate": 0.5284552845528455,
+        "tokens_per_round": 1.8227848101265822
+      },
+      "queue_s": 9.160139597952366e-07,
+      "ttft_s": 0.13182850001612678,
+      "e2e_s": 2.8131383750005625,
+      "request_s": 2.8131374589866027,
+      "tpot_s": 0.018748858391422894
+    }
+  ],
+  "health": "ok",
+  "tps": 52.61322586529972,
+  "e2e": 50.27456683961103,
+  "mean_ttft_s": 0.13662356233301884
+}

@@ -1,0 +1,14 @@
+{
+  "accept": true,
+  "reason": "gain clears floor",
+  "gate_statistic": "paired_mean",
+  "relative_gains": [
+    0.3060921495192328,
+    0.3278080802096477,
+    0.07965548222002372,
+    0.3000660908806707
+  ],
+  "mean_gain": 0.25340545070739373,
+  "heuristic_lower_gain": 0.1369610342113945,
+  "minimum_gain": 0.0
+}

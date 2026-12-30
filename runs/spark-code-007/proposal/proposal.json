@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "gate_up",
+  "file": "zig/src/families/dsv41/exl3_experts.zig",
+  "source_sha256": "b11861a34df9c4dcb02cf1a868d51b989795c187a346b678960b0084120e09f5",
+  "hypothesis": "Selecting the KB=2 grouped_mma_kernel variant (instead of KB=4) for the gate/up dispatch reduces static shared-memory per block, increasing resident blocks and improving gate_up throughput on the multi-row workload; all dispatched shapes already have K divisible by four, so KB=2 is valid, with KB=4 retained as per-range fallback."
+}

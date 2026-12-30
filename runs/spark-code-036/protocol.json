@@ -1,0 +1,5 @@
+{
+  "parent": "035",
+  "gate": "Four FIFO requests, four interleaved pairs per split, exact ordinary full answers, positive paired mean on training, validation and fresh independent test. Restore the original containers.",
+  "candidate": "Run the two attention output projections together across real prompt rows, retain each request causal attention and KV."
+}

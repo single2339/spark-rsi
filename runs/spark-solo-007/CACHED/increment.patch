@@ -1,0 +1,176 @@
+--- a/zig/kernels/cuda/experts_prefill.cu
++++ b/zig/kernels/cuda/experts_prefill.cu
+@@ -641,3 +641,5 @@
+ 
+ }
+ #endif
++
++extern "C" __global__ void tf_draft_hint(float* value) { *value += 2.0f; }
+--- a/zig/src/families/dsv41/draft.zig
++++ b/zig/src/families/dsv41/draft.zig
+@@ -216,6 +216,8 @@
+     ds: weights.DSpark,
+     n: usize, // a stream's block rows: [token, noise x (n - 1)]
+     noise: i64,
++    cached_pick_width: usize,
++    target_hint: u32 = std.math.maxInt(u32),
+     topk: usize,
+     slots_moe: usize, // the MoE's slots a row: top-k routed and the shared expert
+     taps_w: usize, // the taps' row width: taps * D
+@@ -309,6 +311,8 @@
+         dr.ds = ds;
+         dr.n = c.dspark_block;
+         dr.noise = c.dspark_noise;
++        dr.cached_pick_width = 0;
++        dr.target_hint = std.math.maxInt(u32);
+         dr.topk = c.draft_top_k;
+         dr.slots_moe = c.draft_top_k + 1;
+         dr.taps_w = c.dspark_taps.slice().len * d;
+@@ -518,12 +522,25 @@
+             }
+         }
+         try prompt.upload(e, dr.rows, &hv, hv.len * 8);
+-        try prompt.upload(e, dr.bidx, &hb, R * bw * 8);
++        const solo = N == 1 and n == 3 and dr.graphs == null and probe == null and e.world == 2 and e.two == null;
++        if (!solo or dr.cached_pick_width != bw) {
++            dr.cached_pick_width = 0;
++            try prompt.upload(e, dr.bidx, &hb, R * bw * 8);
++            if (solo) dr.cached_pick_width = bw;
++        }
++        const original_out = dr.out;
++        defer dr.out = original_out;
++        if (solo) {
++            // Row zero holds the seed. Its IDs are dead after the block embedding and before Markov selection.
++            dr.out = dr.rows;
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo CACHED\n", .{});
++        }
+         // the Markov loop's out [N, steps + 1]: each stream's last token first
+         const ts = steps + 1;
+         var ho: [max_streams * (max_block + 1)]i64 = @splat(0);
+         for (0..N) |i| ho[i * ts] = tokens[i];
+-        try prompt.upload(e, dr.out, &ho, N * ts * 8);
++        if (!solo) try prompt.upload(e, dr.out, &ho, N * ts * 8);
+         if (dr.graphs != null and probe == null) try dr.graphs.?.run(dr, e, ch, pool, N, steps) else try dr.body(e, ch, pool, N, steps, probe);
+         // one host read: the drafts and the confidences
+         try e.s.synchronize();
+@@ -584,6 +601,13 @@
+         // the Markov loop: out [N, steps + 1], each stream's last token first
+         const ts = steps + 1;
+         var g: MarkovGather = .{ .e = e, .dst = dr.mg };
++        if (N == 1 and n == 3 and dr.graphs == null and e.world == 2 and e.two == null and e.ex.solo_module != null and dr.target_hint / dr.mk.n_cols == dr.mk.seg0) {
++            const Notice = struct { var printed = std.atomic.Value(bool).init(false); };
++            if (!Notice.printed.load(.monotonic) and !Notice.printed.swap(true,.monotonic)) std.debug.print("rsi solo HINT2\n", .{});
++            var args: cuda.Args = .{};
++            args.add(dr.local + 4 * (@as(usize,dr.target_hint) % dr.mk.n_cols));
++            try cuda.launch.launch(e.ex.draft_hint,.{ .grid=.{.x=1}, .block=.{.x=1} },e.s,&args);
++        }
+         try dr.mk.steps(t, dr.local, dr.out, ts, N, n, steps, dr.msc, .{ .ctx = &g, .run = MarkovGather.run });
+         try Probe.check(probe, .markov, S, dr.out);
+         // the confidence head: [xc (fp32), the embedding rows the steps read (fp32)] @ conf^T, a stream's first steps rows
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -52,6 +52,7 @@
+ pub const Kernels = struct {
+     solo_module: ?cuda.Module = null,
+     solo_gate: cuda.Function = undefined,
++    draft_hint: cuda.Function = undefined,
+     base: cuda.Module,
+     cb: cuda.Module,
+     group_count: cuda.Function,
+@@ -121,6 +122,7 @@
+                 module.unload();
+                 return k;
+             };
++            k.draft_hint = module.function("tf_draft_hint") catch { module.unload(); return k; };
+             k.solo_module = module;
+         }
+         return k;
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -272,6 +272,9 @@
+     held: [draft.max_block]u32 = undefined,
+     confs: [draft.max_block]f32 = undefined,
+     nheld: usize = 0,
++    hint_pos: ?u64 = null,
++    hint_seed: u32 = 0,
++    hint_id: u32 = 0,
+ };
+ 
+ extern "c" fn exp(x: f64) f64;
+@@ -753,6 +756,14 @@
+             };
+         }
+         const tokens: []const u32 = if (greedy) try m.roundArgmax(rows.ids.len) else &.{};
++        if (self.prof != null and windows.len == 1 and greedy) {
++            const w=windows[0];
++            std.debug.print("{{\"window\":\"{s}\",\"pos\":{d},\"plen\":{d},\"held\":{d},\"ids\":[", .{w.stream.id,w.stream.cache_len,w.stream.prompt_len,w.held});
++            for (wins[0].ids,0..) |id,j| std.debug.print("{s}{d}", .{if(j==0) "" else ",",id});
++            std.debug.print("],\"target\":[", .{});
++            for (tokens,0..) |id,j| std.debug.print("{s}{d}", .{if(j==0) "" else ",",id});
++            std.debug.print("]}}\n", .{});
++        }
+         const logits: []const f32 = if (greedy) &.{} else try m.roundLogits(rows.ids.len);
+         const t3 = m.now();
+         defer if (self.prof) |*p| {
+@@ -770,6 +781,20 @@
+             const row0 = self.built.wins[k].row;
+             for (0..w.rows()) |r| o.sampled[r] = if (greedy) tokens[row0 + r] else try draw(logits[(row0 + r) * V ..][0..V], w.positions[r], w.stream.sampling);
+             const l = self.streams.getPtr(w.stream).?;
++            l.hint_pos = null;
++            if (greedy and windows.len == 1 and w.held > 0 and w.tokens.len == 0) {
++                for (l.held[0..w.held],0..) |guess,j| {
++                    const verified = tokens[row0+j];
++                    if (guess != verified) {
++                        if (j+1 < w.rows()) {
++                            l.hint_pos = w.stream.cache_len + j + 1;
++                            l.hint_seed = verified;
++                            l.hint_id = tokens[row0+j+1];
++                        }
++                        break;
++                    }
++                }
++            }
+             @memcpy(o.drafts[0..w.held], l.held[0..w.held]);
+             @memcpy(o.drafts[w.held..][0..w.tokens.len], w.tokens);
+             l.nheld = 0;
+@@ -823,6 +848,9 @@
+             n += 1;
+         }
+         if (n == 0) return;
++        const lane=asked[0];
++        const hint: u32 = if (n == 1 and steps <= 3 and lane.hint_pos != null and lane.hint_pos.? == q0[0] and lane.hint_seed == tokens[0]) lane.hint_id else std.math.maxInt(u32);
++        m.dr.?.target_hint = hint;
+         if (try self.begin(.pass)) {
+             try self.wire.int(gpa, u32, @intCast(n));
+             try self.wire.int(gpa, u32, @intCast(steps));
+@@ -831,6 +859,7 @@
+                 try self.wire.int(gpa, i64, q0[i]);
+                 try self.wire.int(gpa, i64, slots[i]);
+             }
++            if (hint != std.math.maxInt(u32)) try self.wire.int(gpa,u32,hint);
+             try self.flush();
+         }
+         const t0 = m.now();
+@@ -845,6 +874,13 @@
+             for (0..k) |j| {
+                 l.held[j] = @intCast(d.drafts[i][j]);
+                 l.confs[j] = d.confs[i][j];
++            }
++            if (self.prof != null and n == 1) {
++                std.debug.print("{{\"draft\":{d},\"seed\":{d},\"ids\":[", .{q0[i],tokens[i]});
++                for (0..k) |j| std.debug.print("{s}{d}", .{if(j==0) "" else ",",l.held[j]});
++                std.debug.print("],\"conf\":[", .{});
++                for (0..k) |j| std.debug.print("{s}{d:.5}", .{if(j==0) "" else ",",l.confs[j]});
++                std.debug.print("]}}\n", .{});
+             }
+             l.nheld = k;
+         }
+@@ -1125,6 +1161,7 @@
+                     q0[i] = try r.int(i64);
+                     slots[i] = try r.int(i64);
+                 }
++                m.dr.?.target_hint = if (r.at < r.b.len) try r.int(u32) else std.math.maxInt(u32);
+                 m.pass(tokens[0..n], q0[0..n], slots[0..n], steps) catch |err| refused(err);
+             },
+             .fill_images => {

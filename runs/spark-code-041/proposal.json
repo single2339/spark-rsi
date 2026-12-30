@@ -1,0 +1,6 @@
+{
+  "mechanism": "In routeMoe's long branch, replace the per-chunk f16ToF32 conversion of lay.gate_w into ch.gate_f with a one-time conversion into a dedicated per-layer scratch buffer allocated alongside ch (e.g. ch.gate_f_lay) that is written once per grouped prefill layer before the group loop, then reused by every ch in the group.",
+  "first_long_row": "On the first long chunk (n > tri.decode_rows) in a group, convert lay.gate_w to f32 into the layer scratch; subsequent long chunks in the same group skip the conversion and pass the scratch pointer to blas.xwT.",
+  "invalidation": "Scratch is invalidated at group end (or when li changes); no cross-group or cross-layer reuse. Short chunks still use rowmmGate with no conversion, preserving the single-request fallback.",
+  "test": "Compare logits/pick/wts bitwise for a grouped prefill with mixed short+long chunks against baseline; assert f16ToF32 call count drops from per-long-chunk to once per layer, and per-request matmul shapes, sampler, tensor types, and routing are unchanged."
+}

@@ -1,0 +1,5 @@
+{
+  "candidate": "BUDGET12",
+  "hypothesis": "The EXPERT_FIRST ordering gain is limited by the 8 MiB L2 prefetch budget being too small to also cover router weights at narrow target windows; raising only that narrow-target prefetch call to 12 MiB should reduce m_rt/wait stalls and improve throughput without materially increasing bandwidth contention.",
+  "falsifier": "BUDGET12 fails to improve median t/s over EXPERT_FIRST across the three dev prompts at 228 rounds, or increases wait/m_rt enough to offset any moe/gather gain, or produces any answer mismatch."
+}

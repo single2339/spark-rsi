@@ -1,0 +1,66 @@
+{
+  "arms": {
+    "023": {
+      "head": "f2ed30a1507198d360b7de6503c85d2ff79c3c2cbb0c4c699febcbc74591e377",
+      "worker": "acfbefad031d1157f75a7047a961ad9815615898df319f30ba01c6c9c5a31a7f"
+    },
+    "035": {
+      "head": "0d4aa3d34bb5e49e64dfa377be04f81623d34a492d1621dda795d24a8dc25a20",
+      "worker": "05ddc7235e27749870cb4300f52dbda8eef799e008586dd9de51fa56fd056a8c"
+    }
+  },
+  "tasks": [
+    {
+      "id": "r21-table",
+      "prompt": "An experiment has three paired trials. Trial IDs T1, T2, T3 have control latencies of 100, 200, 300 ms and candidate latencies of 75, 160, 270 ms respectively. Calculate the percentage reduction for each pair. Return only a JSON array of three integers, ordered by trial ID.",
+      "max_tokens": 64,
+      "check": "json",
+      "expected": [
+        25,
+        20,
+        10
+      ]
+    },
+    {
+      "id": "r21-evidence",
+      "prompt": "Read these two lab notes. N1: The instrument was calibrated at room temperature before every session. N2: Calibration drift appeared only after the chamber warmed above fifty degrees. Extract the complete sentence that directly states when drift appeared. Return that sentence verbatim, including its final period, without the note identifier.",
+      "max_tokens": 64,
+      "check": "exact",
+      "expected": "Calibration drift appeared only after the chamber warmed above fifty degrees."
+    },
+    {
+      "id": "r21-control",
+      "prompt": "A materials experiment tested temperature and pressure. Run A used 20 C and 10 bar. Run B used 40 C and 10 bar. Run C used 40 C and 20 bar. Run D used 60 C and 30 bar. Which pair isolates the effect of pressure while keeping temperature constant? Return only a JSON array of the two run letters in alphabetical order.",
+      "max_tokens": 48,
+      "check": "json",
+      "expected": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "r21-replicates",
+      "prompt": "An instrument recorded the following readings in chronological order. Control: 14, 9, 11, 13, 12. Treatment: 19, 23, 17, 21, 20. Find the median of each group and the treatment median minus the control median. Return only a JSON object with integer fields control, treatment, and difference.",
+      "max_tokens": 64,
+      "check": "json",
+      "expected": {
+        "control": 12,
+        "treatment": 20,
+        "difference": 8
+      }
+    }
+  ],
+  "temperatures": [
+    0,
+    0.5,
+    0,
+    0.5
+  ],
+  "seed": 167,
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "requests": 9,
+  "rounds": 638,
+  "drafted": 1164,
+  "accepted": 602,
+  "proposed": 638,
+  "proposed_hit": 381,
+  "issued": 631,
+  "hits": 378,
+  "rate": 0.5990491283676703,
+  "all_rate": 0.5971786833855799,
+  "coverage": 0.9890282131661442,
+  "rank": {},
+  "gaps": {},
+  "counterfactual": {}
+}

@@ -1,0 +1,5 @@
+{
+  "status": "failed",
+  "recommended": "original",
+  "error": "baseline failed: Warmup/quality failed: {'id': 'r5-count', 'ok': False, 'text': '```json\\n[\\n  {\"component\": \"noon\", \"count\": 17},\\n  {\"component\": \"dusk\", \"count\": 43},\\n  {\"component\": \"dawn\", \"count\": 22}\\n]\\n```', 'finish_reason': 'stop', 'usage': {'prompt_tokens': 48, 'completion_tokens': 48, 'total_tokens': 96, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0}}, 'engine': {'enable_thinking': False, 'reasoning_effort': 'none', 'engine': 'lanes', 'tokens_per_second': 107.5321842797986, 'seconds': 0.624275645, 'prefill_seconds': 0.187074159, 'prefill_widths': [], 'prefill_raised': [], 'time_to_first_token': 0.187872927, 'sampling': 'greedy', 'drafts': True, 'token_sha': '92153afea464', 'min_rows': 5}, 'speculative': {'rounds': 9, 'drafted': 43, 'accepted': 39, 'acceptance_rate': 0.9069767441860465, 'tokens_per_round': 5.333333333333333}, 'queue_s': 3.3400283427909017e-07, 'ttft_s': 0.20355150000250433, 'e2e_s': 0.6405350420027389, 'request_s': 0.6405347079999046, 'tpot_s': 0.009293261531832074}"
+}

@@ -1,0 +1,54 @@
+{
+  "version": "037",
+  "eligible": false,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r37-switch",
+      "prompt": "A desk instrument has a copper switch on the front and a silver switch at the rear. Which metal is the rear switch? Reply only with its name in lowercase.",
+      "expected": "silver",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r37-sums",
+      "prompt": "Measurements were recorded in pairs: 12 and 9, 18 and 7, 11 and 15. Return only a JSON array of the sums of the three pairs, in order.",
+      "expected": [
+        21,
+        25,
+        26
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r37-card",
+      "prompt": "Read the work card: Set the timer. Seal the jar. Label the box. Copy the complete sentence about the jar, with its period.",
+      "expected": "Seal the jar.",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r37-sort",
+      "prompt": "Lab records show that lot T took 17 minutes, lot U took 23 minutes and lot V took 12 minutes. Return only a JSON array of the lot letters, fastest first.",
+      "expected": [
+        "V",
+        "T",
+        "U"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

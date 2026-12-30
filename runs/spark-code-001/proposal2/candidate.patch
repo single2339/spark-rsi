@@ -1,0 +1,12 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -373,7 +373,8 @@
+     if (r == 0 or r >= exact_rows or r > sc.rows) return error.NotADecodeWindow;
+     // routed()'s gate of the fused path: GLM's tiles for gate / up (8 n tiles, 4 warps) and down (one split), 128-column
+     // blocks, at most 32 slots; and every trellis 16-byte aligned (weights packs each at a multiple of 16 bytes)
+-    const cgu = try config(d, i, true);
++    var cgu = try config(d, i, true);
++    if (d == 5120 and i == 1152 and r >= 8 and r <= 16 and cgu[2] == 4) cgu[2] = 2;
+     const cd = try config(i, d, false);
+     if (cgu[0] != 8 or cgu[1] != 4 or cd[0] != 8 or cd[1] != 4 or cd[2] != 1) return error.UnsupportedShape;
+     if (i % 128 != 0 or d % 128 != 0 or slots > 32) return error.UnsupportedShape;

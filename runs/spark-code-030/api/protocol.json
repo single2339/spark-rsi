@@ -1,0 +1,243 @@
+{
+  "config": {
+    "hosts": [
+      "nash@spark-8a95.local",
+      "nash@spark-a0d6.local"
+    ],
+    "endpoint": "http://192.168.0.35:18891",
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "engine": "tensorfold-native 1.0.2, existing TP=2 service",
+    "timeout_s": 60,
+    "engine_start_timeout_s": 600,
+    "min_available_gib": 3.5,
+    "minimum_gain": 0.0,
+    "slo": {
+      "ttft_s": 15,
+      "e2e_s": 30
+    },
+    "baseline_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    },
+    "engine_client_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    }
+  },
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "candidate_profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": {
+    "train": [
+      {
+        "id": "engine-train-sequence",
+        "prompt": "Output only the integers from 201 through 224 inclusive in increasing order, separated by commas. No explanation.",
+        "max_tokens": 192,
+        "check": "numbers",
+        "expected": [
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224
+        ]
+      },
+      {
+        "id": "engine-train-copy",
+        "prompt": "Copy the following words exactly as one space-separated line. Do not add punctuation or explanation.\namber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc",
+        "max_tokens": 192,
+        "check": "exact",
+        "expected": "amber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc"
+      },
+      {
+        "id": "engine-train-squares",
+        "prompt": "Return only a JSON array containing the squares of integers 1 through 12 in increasing input order. No markdown.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          1,
+          4,
+          9,
+          16,
+          25,
+          36,
+          49,
+          64,
+          81,
+          100,
+          121,
+          144
+        ]
+      },
+      {
+        "id": "engine-train-extract",
+        "prompt": "Experiment note 1: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 2: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 3: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 4: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 5: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 6: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 7: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 8: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 9: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 10: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 11: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 12: keep model weights fixed and compare engine execution with a fixed request workload.\nThe measurements are: device A=17, B=23, C=19, D=31, E=29, F=37, G=41, H=43, I=47, J=53, K=59, L=61. Return only a JSON array of these measurement values in device order A through L. No explanation.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          17,
+          23,
+          19,
+          31,
+          29,
+          37,
+          41,
+          43,
+          47,
+          53,
+          59,
+          61
+        ]
+      }
+    ],
+    "regression": [
+      {
+        "id": "r21-table",
+        "prompt": "An experiment has three paired trials. Trial IDs T1, T2, T3 have control latencies of 100, 200, 300 ms and candidate latencies of 75, 160, 270 ms respectively. Calculate the percentage reduction for each pair. Return only a JSON array of three integers, ordered by trial ID.",
+        "max_tokens": 64,
+        "check": "json",
+        "expected": [
+          25,
+          20,
+          10
+        ]
+      },
+      {
+        "id": "r21-evidence",
+        "prompt": "Read these two lab notes. N1: The instrument was calibrated at room temperature before every session. N2: Calibration drift appeared only after the chamber warmed above fifty degrees. Extract the complete sentence that directly states when drift appeared. Return that sentence verbatim, including its final period, without the note identifier.",
+        "max_tokens": 64,
+        "check": "exact",
+        "expected": "Calibration drift appeared only after the chamber warmed above fifty degrees."
+      },
+      {
+        "id": "r21-control",
+        "prompt": "A materials experiment tested temperature and pressure. Run A used 20 C and 10 bar. Run B used 40 C and 10 bar. Run C used 40 C and 20 bar. Run D used 60 C and 30 bar. Which pair isolates the effect of pressure while keeping temperature constant? Return only a JSON array of the two run letters in alphabetical order.",
+        "max_tokens": 48,
+        "check": "json",
+        "expected": [
+          "B",
+          "C"
+        ]
+      },
+      {
+        "id": "r21-replicates",
+        "prompt": "An instrument recorded the following readings in chronological order. Control: 14, 9, 11, 13, 12. Treatment: 19, 23, 17, 21, 20. Find the median of each group and the treatment median minus the control median. Return only a JSON object with integer fields control, treatment, and difference.",
+        "max_tokens": 64,
+        "check": "json",
+        "expected": {
+          "control": 12,
+          "treatment": 20,
+          "difference": 8
+        }
+      }
+    ],
+    "validation": [
+      {
+        "id": "r28-rank",
+        "prompt": "Measured transit times were 19 for mauve, 34 for red, 27 for aqua, and 23 for gray. Return ONLY the names of the two fastest samples as a JSON array, fastest first. No Markdown.",
+        "expected": [
+          "mauve",
+          "gray"
+        ],
+        "check": "json",
+        "max_tokens": 128
+      },
+      {
+        "id": "r28-note",
+        "prompt": "Log: The lamp came on at nine. The cell voltage fell when the resistor warmed. The operator paused after lunch. Copy exactly the sentence reporting a voltage change and its trigger. Include punctuation. Return only that sentence.",
+        "expected": "The cell voltage fell when the resistor warmed.",
+        "check": "exact",
+        "max_tokens": 128
+      },
+      {
+        "id": "r28-pair",
+        "prompt": "Bed A used clay with 3 mL of water, B used sand with 3 mL, and C used sand with 7 mL. Which two isolate the effect of water volume? Return ONLY their single-letter labels in alphabetical order as a JSON array.",
+        "expected": [
+          "B",
+          "C"
+        ],
+        "check": "json",
+        "max_tokens": 128
+      },
+      {
+        "id": "r28-net",
+        "prompt": "Before cleaning, four filters held 19, 28, 32 and 44 grams. After cleaning they held 12, 24, 26 and 35 grams. Output ONLY the four grams removed as a JSON array of integers, in filter order.",
+        "expected": [
+          7,
+          4,
+          6,
+          9
+        ],
+        "check": "json",
+        "max_tokens": 128
+      }
+    ],
+    "test": [
+      {
+        "id": "r30-dry",
+        "prompt": "Four samples were dried. Initial and final masses were (20, 14), (18, 16), (24, 17) and (19, 17) grams. Return only a JSON array of the four mass losses in the given order.",
+        "expected": [
+          6,
+          2,
+          7,
+          2
+        ],
+        "check": "json",
+        "max_tokens": 128
+      },
+      {
+        "id": "r30-solvent",
+        "prompt": "The technician wrote: The chamber was cleaned. The solvent evaporated before weighing. The empty vial was then sealed. Copy exactly the sentence describing the solvent, including punctuation.",
+        "expected": "The solvent evaporated before weighing.",
+        "check": "exact",
+        "max_tokens": 128
+      },
+      {
+        "id": "r30-peak",
+        "prompt": "Measured peak areas for samples L, M, N and P were 34, 59, 17 and 41. Return only a JSON array of the two sample labels with the largest areas, largest first.",
+        "expected": [
+          "M",
+          "P"
+        ],
+        "check": "json",
+        "max_tokens": 128
+      },
+      {
+        "id": "r30-colour",
+        "prompt": "Observation at 09:00: amber. Observation at 10:00: blue. Observation at 11:00: clear. What colour was recorded at 10:00? Return only the lowercase colour word.",
+        "expected": "blue",
+        "check": "exact",
+        "max_tokens": 128
+      }
+    ]
+  },
+  "repeats": 4
+}

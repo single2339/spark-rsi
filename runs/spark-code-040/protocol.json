@@ -1,0 +1,46 @@
+{
+  "parent": "035",
+  "proposal": "../spark-code-039/bounded-proposal.json",
+  "train_order": [
+    [
+      "035",
+      "compact"
+    ],
+    [
+      "compact",
+      "035"
+    ],
+    [
+      "compact",
+      "035"
+    ],
+    [
+      "035",
+      "compact"
+    ]
+  ],
+  "test_order": [
+    [
+      "035",
+      "original",
+      "compact"
+    ],
+    [
+      "compact",
+      "035",
+      "original"
+    ],
+    [
+      "original",
+      "compact",
+      "035"
+    ],
+    [
+      "compact",
+      "original",
+      "035"
+    ]
+  ],
+  "floor": 0,
+  "metric": "paired mean goodput gain, strict positive over parent on train, validation and independent, exact full signatures and regression. Also require positive independent versus deployed."
+}

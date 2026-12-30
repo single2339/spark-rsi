@@ -1,0 +1,5 @@
+{
+  "parent": "023",
+  "eligibility": "Real TP2 text group with 2 to 4 requests; each uses greedy sampling. Each request provides one prompt row; no teacher or future token IDs.",
+  "gate": "Use original-qualified regression, four paired full natural answers per repeat and four repeats per split. Require positive mean improvement at every split, exact output parity and SLO. Restore deployment after tests."
+}

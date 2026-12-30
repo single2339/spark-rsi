@@ -1,0 +1,5 @@
+{
+  "candidate": "FIXEDSHUFFLE",
+  "rationale": "Constant K=5120, S=7, E=385 indexing removes runtime division and bounds checks in rotation.",
+  "failure_condition": "Group overhead alone cannot close the 57.8 to 120 tps gap; step budget 1.93/120=0.016s versus 35ms step."
+}

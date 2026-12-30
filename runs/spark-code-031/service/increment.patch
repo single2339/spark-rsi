@@ -1,0 +1,28 @@
+--- a/zig/src/core/lanes/config.zig
++++ b/zig/src/core/lanes/config.zig
+@@ -28,6 +28,7 @@
+     batch_rows: u32 = 0, // a shared forward's rows at most (0: 32)
+     max_streams: u32 = 0, // a shared forward's streams at most (0: 32)
+     shared_costs: []const Cost = &.{}, // shared forwards' ms by total rows (timed at load)
++    draft_slack: i64 = (Constants{}).draft_slack,
+     draft_probabilities: bool = false, // the head gives each drafted node's chance of landing
+     draft_streams: bool = false, // the head drafts every stream of a shared round in one batch
+     head_trees: bool = false, // the head drafts trees of lanes (DraftRequest.lanes) and holds them
+@@ -108,6 +109,7 @@
+             .family_streams = streams,
+             .batch_rows = batch_rows,
+             .batch_streams = if (streams) (if (m.max_streams != 0) m.max_streams else 32) else 1,
++            .k = .{ .draft_slack = m.draft_slack },
+             .node_probabilities = m.draft_probabilities,
+             .draft_streams = m.draft_streams,
+             .head_trees = m.head_trees,
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -381,6 +381,7 @@
+             .batch_rows = @intCast(self.m.eng.round_rows),
+             .max_streams = @intCast(self.m.streams),
+             .shared_costs = self.sc[0..self.m.eng.round_rows],
++            .draft_slack = if (width == window_rows) 3 else 2,
+             .draft_probabilities = drafting,
+             .draft_streams = drafting,
+         };

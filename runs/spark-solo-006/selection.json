@@ -1,0 +1,49 @@
+{
+  "selected": "MARGIN",
+  "development_pass": false,
+  "training": {
+    "FIRST": {
+      "accepted": 1167,
+      "drafted": 2145,
+      "rounds": 1313,
+      "per_round": 0.8888042650418888,
+      "tps": 57.40257121850312,
+      "e2e": 54.396339148379425,
+      "ttft": 0.14498975477828127,
+      "tokens": 2482,
+      "quality": true
+    },
+    "MARGIN": {
+      "accepted": 1204,
+      "drafted": 2328,
+      "rounds": 1276,
+      "per_round": 0.9435736677115988,
+      "tps": 57.69922344240145,
+      "e2e": 54.664520116392424,
+      "ttft": 0.1453726965571857,
+      "tokens": 2482,
+      "quality": true
+    },
+    "SELECTIVE": {
+      "accepted": 1180,
+      "drafted": 2208,
+      "rounds": 1300,
+      "per_round": 0.9076923076923077,
+      "tps": 57.56745046769362,
+      "e2e": 54.50922518877536,
+      "ttft": 0.14645751388808195,
+      "tokens": 2482,
+      "quality": true
+    }
+  },
+  "baseline": {
+    "accepted": 1172,
+    "drafted": 2144,
+    "rounds": 1308,
+    "per_round": 0.8960244648318043,
+    "tps": 57.882235584839556,
+    "e2e": 54.89196904452549,
+    "ttft": 0.1417779677204736,
+    "tokens": 2482
+  }
+}

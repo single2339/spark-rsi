@@ -1,0 +1,28 @@
+{
+  "accept": true,
+  "reason": "gain clears floor",
+  "relative_gains": [
+    0.12445508312023357,
+    0.14453363819164045,
+    0.2098794738014449,
+    0.12267976342247167,
+    0.10242444174230703
+  ],
+  "mean_gain": 0.1407944800556195,
+  "heuristic_lower_gain": 0.10376990347329162,
+  "minimum_gain": 0.0,
+  "speculative_totals_by_request": {
+    "baseline": {
+      "rounds": 180,
+      "drafted": 650,
+      "accepted": 595,
+      "completion_tokens": 780
+    },
+    "candidate": {
+      "rounds": 145,
+      "drafted": 660,
+      "accepted": 630,
+      "completion_tokens": 780
+    }
+  }
+}

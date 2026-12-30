@@ -1,0 +1,5 @@
+{
+  "candidate": "REGLOAD",
+  "rationale": "Bypasses shared-memory ring and barriers for short gate/up tiles, cutting per-step overhead.",
+  "failure_condition": "Register pressure spills or tensor-core accumulation order changes, breaking identical greedy token IDs."
+}

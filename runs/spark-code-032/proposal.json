@@ -1,0 +1,6 @@
+{
+  "hypothesis": "Suppressing only the next-layer prefetch behind the expert stage will recover most of the 6.54% regression while keeping decode weight prefetch intact, because expert-stage bandwidth contention is the dominant cause; suppressing all decode prefetch should be worse than stock.",
+  "trial": "On TP2 DGX Spark, four FIFO requests, compare stock vs suppress-next-layer-behind-experts vs suppress-all-decode-prefetch, holding target math, sync, cache, and draft policy fixed; measure training loss delta and per-stage off-chip traffic, not prefetch logical bytes.",
+  "safety": "Only the prefetch fork/join scope is narrowed; no target math, unrelated synchronization, cache, or draft policy changes. Verify joinPrefetch still covers every forked stream and that no prefetch is left unjoined.",
+  "next_falsifier": "If suppress-next-layer-behind-experts does not beat stock by more than noise, or if measured duplicate compressed trellis blocks across distinct experts in a target wave are too few to coalesce, reject the contention hypothesis and the coalescing idea respectively."
+}

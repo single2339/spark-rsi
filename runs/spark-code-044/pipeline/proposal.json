@@ -1,0 +1,6 @@
+{
+  "mechanism": "Split 40 layers into two contiguous stages on the same two nodes; each stage keeps both TP=2 expert shards and reproduces local reduce order. Group 4 requests; stage2(group g) waits on stage1(g) and stage2(g-1). Search splits s=1..39 and groupings via exhaustive/DP over exact layer/expert masks, minimizing max(stage1+stage2) per group.",
+  "cost_model": "Count per-stage bytes: expert weights, activations, all-to-all/gather bytes, pipeline send/recv, and reduction buffers. Time = bytes/273 GB/s plus measured kernel times; add sync, launch, and tail costs. Do not assume pipeline fill or draft correctness.",
+  "reject_if": "Predicted latency exceeds old_target_ms normal 785 ms or training_budget 355.6 ms; any split violates 121 GiB/node; grouping breaks dependency order.",
+  "quality_check": "Verify one ideal batch reproduces TP=2 outputs bitwise/within tolerance; compare per-layer masks and reduction order; require strict/equal counts match training evidence."
+}

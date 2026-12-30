@@ -1,0 +1,6 @@
+{
+  "phase": "grouped-gather-adaptive-draft",
+  "file": "zig/src/families/dsv41/model.zig",
+  "source_sha256": "9774549b0f89e82f5029585d621943e1db649461cc1a289bdb4183242f57628d",
+  "hypothesis": "Test whether wider adaptive neural draft verification adds goodput to promoted grouped NCCL prefill."
+}

@@ -1,0 +1,80 @@
+{
+  "head": {
+    "rounds": 28,
+    "gate_launches": 1120,
+    "window_ms": 29.62930107142857,
+    "inclusive_ms": {
+      "tf_solo_gate_up": 12.0746,
+      "tf_ds_l2_prefetch_kernel": 9.3055,
+      "glinear_kernel": 9.1731,
+      "grouped_cp_kernel": 6.2766,
+      "_hc_finish_s": 1.7563,
+      "dsv41_rdma_collect": 1.6607,
+      "_hc_sinkhorn": 1.27,
+      "_sparse_attn_part": 1.2503,
+      "_rowmm_parts": 1.1391,
+      "_sparse_attn_merge_rot2": 1.0657,
+      "_hc_mix_part": 1.0138,
+      "dsv41_rdma_stage": 1.0084,
+      "rot_many_kernel": 0.7696,
+      "_q_kv_norm": 0.6958,
+      "_hc_post_only": 0.5736
+    },
+    "exclusive_kernel_ms": {
+      "tf_solo_gate_up": 8.9845,
+      "grouped_cp_kernel": 3.3843,
+      "glinear_kernel": 1.5847,
+      "tf_ds_l2_prefetch_kernel": 0.3092,
+      "dsv41_rdma_collect": 0.3089,
+      "dsv41_rdma_stage": 0.0438,
+      "_rowmm_parts": 0.0182,
+      "_sparse_attn_part": 0.0162,
+      "decode_prep_kernel": 0.0156,
+      "_route_parts": 0.0099,
+      "tf_ds_scatter_rows_kernel": 0.009,
+      "_hc_mix_part": 0.0063,
+      "_hc_post": 0.0053,
+      "_hc_post_only": 0.0036,
+      "tf_ds_add2_bf16_kernel": 0.0034
+    }
+  },
+  "worker": {
+    "rounds": 28,
+    "gate_launches": 1120,
+    "window_ms": 29.615658392857142,
+    "inclusive_ms": {
+      "tf_solo_gate_up": 11.9439,
+      "tf_ds_l2_prefetch_kernel": 9.2592,
+      "glinear_kernel": 8.9478,
+      "grouped_cp_kernel": 6.2385,
+      "dsv41_rdma_collect": 1.9908,
+      "_hc_finish_s": 1.6483,
+      "_hc_sinkhorn": 1.3033,
+      "_sparse_attn_part": 1.2392,
+      "_rowmm_parts": 1.0782,
+      "_sparse_attn_merge_rot2": 1.077,
+      "dsv41_rdma_stage": 0.9764,
+      "_hc_mix_part": 0.9495,
+      "rot_many_kernel": 0.6664,
+      "_q_kv_norm": 0.6487,
+      "_hc_post_only": 0.5546
+    },
+    "exclusive_kernel_ms": {
+      "tf_solo_gate_up": 8.8943,
+      "grouped_cp_kernel": 3.3635,
+      "glinear_kernel": 1.5805,
+      "tf_ds_l2_prefetch_kernel": 0.3008,
+      "dsv41_rdma_collect": 0.2982,
+      "dsv41_rdma_stage": 0.044,
+      "_rowmm_parts": 0.0206,
+      "_sparse_attn_part": 0.0168,
+      "decode_prep_kernel": 0.0152,
+      "tf_ds_scatter_rows_kernel": 0.0095,
+      "_route_parts": 0.0092,
+      "_hc_mix_part": 0.0073,
+      "_hc_post_only": 0.0055,
+      "_hc_post": 0.0043,
+      "_hc_finish_s": 0.0034
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "draft_prefix",
+  "file": "zig/src/families/dsv41/model.zig",
+  "source_sha256": "d5556fb40c442f7c461fc40967e2b2853f58afeef3b4c93ec59053651fc19638",
+  "hypothesis": "The 8-position draft block matched more real target tokens than the native width-5 block on the measured TP2 workload, so extending the learned drafter to n=8 for this exact model shape should increase accepted draft tokens without changing target verification, routing, sampling, or evaluator behavior."
+}

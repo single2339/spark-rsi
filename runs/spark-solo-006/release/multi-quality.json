@@ -1,0 +1,178 @@
+[
+  {
+    "id": "engine-train-sequence",
+    "ok": true,
+    "text": "201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224",
+    "finish_reason": "stop",
+    "usage": {
+      "prompt_tokens": 26,
+      "completion_tokens": 71,
+      "total_tokens": 97,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "engine": {
+      "enable_thinking": false,
+      "reasoning_effort": "none",
+      "engine": "lanes",
+      "tokens_per_second": 89.85015502245155,
+      "seconds": 1.440240752,
+      "prefill_seconds": 0.658182751,
+      "prefill_widths": [],
+      "prefill_raised": [],
+      "time_to_first_token": 0.661686325,
+      "sampling": "greedy",
+      "drafts": true,
+      "token_sha": "125952b1ff0f",
+      "min_rows": 3
+    },
+    "speculative": {
+      "rounds": 10,
+      "drafted": 63,
+      "accepted": 61,
+      "acceptance_rate": 0.9682539682539683,
+      "tokens_per_round": 7.1
+    },
+    "queue_s": 2.9199873097240925e-07,
+    "ttft_s": 0.7458954589965288,
+    "e2e_s": 1.4551559589745011,
+    "request_s": 1.4551556669757701,
+    "tpot_s": 0.009570624999884916
+  },
+  {
+    "id": "engine-train-copy",
+    "ok": true,
+    "text": "amber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc",
+    "finish_reason": "stop",
+    "usage": {
+      "prompt_tokens": 56,
+      "completion_tokens": 33,
+      "total_tokens": 89,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "engine": {
+      "enable_thinking": false,
+      "reasoning_effort": "none",
+      "engine": "lanes",
+      "tokens_per_second": 46.1770302865228,
+      "seconds": 1.352227973,
+      "prefill_seconds": 0.6551459,
+      "prefill_widths": [],
+      "prefill_raised": [],
+      "time_to_first_token": 0.659809946,
+      "sampling": "greedy",
+      "drafts": true,
+      "token_sha": "dfc893a18bac",
+      "min_rows": 1
+    },
+    "speculative": {
+      "rounds": 8,
+      "drafted": 26,
+      "accepted": 24,
+      "acceptance_rate": 0.9230769230769231,
+      "tokens_per_round": 4.125
+    },
+    "queue_s": 2.0800507627427578e-07,
+    "ttft_s": 0.7446765420027077,
+    "e2e_s": 1.3675968750030734,
+    "request_s": 1.367596666997997,
+    "tpot_s": 0.019399049469029706
+  },
+  {
+    "id": "engine-train-squares",
+    "ok": true,
+    "text": "[1,4,9,16,25,36,49,64,81,100,121,144]",
+    "finish_reason": "stop",
+    "usage": {
+      "prompt_tokens": 28,
+      "completion_tokens": 26,
+      "total_tokens": 54,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "engine": {
+      "enable_thinking": false,
+      "reasoning_effort": "none",
+      "engine": "lanes",
+      "tokens_per_second": 58.90580543715004,
+      "seconds": 1.088434999,
+      "prefill_seconds": 0.661343204,
+      "prefill_widths": [],
+      "prefill_raised": [],
+      "time_to_first_token": 0.664581816,
+      "sampling": "greedy",
+      "drafts": true,
+      "token_sha": "73ea7472b8d9",
+      "min_rows": 3
+    },
+    "speculative": {
+      "rounds": 5,
+      "drafted": 21,
+      "accepted": 21,
+      "acceptance_rate": 1.0,
+      "tokens_per_round": 5.2
+    },
+    "queue_s": 2.500019036233425e-07,
+    "ttft_s": 0.7458157079818193,
+    "e2e_s": 1.1037986250012182,
+    "request_s": 1.1037983749993145,
+    "tpot_s": 0.014309888359857723
+  },
+  {
+    "id": "engine-train-extract",
+    "ok": true,
+    "text": "[17,23,19,31,29,37,41,43,47,53,59,61]",
+    "finish_reason": "stop",
+    "usage": {
+      "prompt_tokens": 304,
+      "completion_tokens": 26,
+      "total_tokens": 330,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "engine": {
+      "enable_thinking": false,
+      "reasoning_effort": "none",
+      "engine": "lanes",
+      "tokens_per_second": 41.52890463092038,
+      "seconds": 1.268906361,
+      "prefill_seconds": 0.664337751,
+      "prefill_widths": [],
+      "prefill_raised": [],
+      "time_to_first_token": 0.667767117,
+      "sampling": "greedy",
+      "drafts": true,
+      "token_sha": "0c570c0c5fcf",
+      "min_rows": 3
+    },
+    "speculative": {
+      "rounds": 7,
+      "drafted": 21,
+      "accepted": 19,
+      "acceptance_rate": 0.9047619047619048,
+      "tokens_per_round": 3.7142857142857144
+    },
+    "queue_s": 2.582994056865573e-06,
+    "ttft_s": 0.7462229579978157,
+    "e2e_s": 1.2851139999984298,
+    "request_s": 1.285111417004373,
+    "tpot_s": 0.017908913320861756
+  }
+]

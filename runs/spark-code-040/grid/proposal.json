@@ -1,0 +1,6 @@
+{
+  "expression": "min(R*slots, ex.count)",
+  "preconditions": "Scope: grouped_cp experts only, target verifier path. R<=20, slots=7, ex.count=385 (device-resident sc.count list). Router emits 6 selected IDs + 1 shared in slot 7. Unrelated drafters, weights, scratch layout, arithmetic, transport unchanged. No GPU-to-host read; X derived from device scalars only.",
+  "check": "Paired native run: assert identical logits/tokens vs baseline for all active experts; timing gate: X-extent launch must not regress wall time and must drop empty CTAs (expect ~13.5% removable fraction).",
+  "limit": "Conservative only: never elide a block that could hold an active expert; if sc.count or R unknown on device, fall back to full grid. Adopt only after paired correctness+timing pass."
+}

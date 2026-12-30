@@ -1,0 +1,101 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -50,6 +50,7 @@
+ }
+ 
+ pub const Kernels = struct {
++    window_capacity: usize = 0,
+     base: cuda.Module,
+     cb: cuda.Module,
+     group_count: cuda.Function,
+@@ -71,6 +72,7 @@
+         var cb = try cuda.Module.load(d, cb_cubin);
+         errdefer cb.unload();
+         var k: Kernels = .{ .base = base, .cb = cb, .group_count = undefined, .group_place = undefined, .work_list = undefined, .rot_in = undefined, .gateup_epilogue = undefined, .down_combine = undefined, .decode_prep = undefined };
++        k.window_capacity=reserveSharedWindow(d);
+         var found: u7 = 0;
+         var names = elf.Symbols.init(base_cubin) orelse return error.BadCubin;
+         while (names.next()) |name| {
+@@ -182,6 +184,53 @@
+     try cuda.launch.launch(f, .{ .grid = .{ .x = @intCast(grid[0]), .y = @intCast(grid[1]), .z = @intCast(grid[2]) }, .block = .{ .x = @intCast(block) } }, s, args);
+ }
+ 
++// CUDA driver ABI for CU_LAUNCH_ATTRIBUTE_ACCESS_POLICY_WINDOW (1).
++const SharedWindow = extern struct {
++    base: u64, bytes: usize, hit_ratio: f32 = 1, hit: c_int = 2, miss: c_int = 0,
++};
++const WindowAttribute = extern struct {
++    id: c_uint = 1, pad: c_uint = 0,
++    value: extern union { window: SharedWindow, storage: [64]u8 },
++};
++comptime {
++    if (@sizeOf(WindowAttribute) != @sizeOf(cuda.abi.LaunchAttribute) or
++        @alignOf(WindowAttribute) != @alignOf(cuda.abi.LaunchAttribute) or
++        @offsetOf(WindowAttribute,"value") != @offsetOf(cuda.abi.LaunchAttribute,"value")) @compileError("CUDA launch attribute ABI");
++}
++
++fn reserveSharedWindow(d: *const cuda.Driver) usize {
++    var lib = d.lib;
++    const Set = *const fn(c_int,usize) callconv(.c) c_int;
++    const Get = *const fn(*usize,c_int) callconv(.c) c_int;
++    const get = lib.lookup(Get,"cuCtxGetLimit") orelse return 0;
++    const set = lib.lookup(Set,"cuCtxSetLimit") orelse return 0;
++    const limit = 6; // CU_LIMIT_PERSISTING_L2_CACHE_SIZE
++    var bytes:usize=0;
++    if(get(&bytes,limit)!=0) return 0;
++    const requested=4*1024*1024;
++    if(bytes<requested) {
++        if(set(limit,requested)!=0 or get(&bytes,limit)!=0) return 0;
++    }
++    return @min(bytes,requested);
++}
++
++// The policy is attached to this launch only. The fused gate/up kernel hints gate only.
++fn launchShared(f: cuda.Function, s: cuda.Stream, grid: [3]usize, block: usize, args: *cuda.Args,
++    weights_span: [2]u64, capacity:usize) !void {
++    if(weights_span[0]==0 or weights_span[1]==0 or weights_span[1]>capacity)
++        return launch(f,s,grid,block,args);
++    var attr=std.mem.zeroes(WindowAttribute);
++    attr.id=1;
++    attr.value.window=.{.base=weights_span[0],.bytes=weights_span[1]};
++    const cfg:cuda.abi.LaunchConfig=.{.grid_x=@intCast(grid[0]),.grid_y=@intCast(grid[1]),.grid_z=@intCast(grid[2]),
++        .block_x=@intCast(block),.block_y=1,.block_z=1,.shared_bytes=0,.stream=s.handle,.attrs=@ptrCast(&attr),.num_attrs=1};
++    try s.d.check(s.d.api.cuLaunchKernelEx(&cfg,f.handle,args.pointers(),null),"shared expert access policy");
++    cuda.launch.count+=1;
++    const Notice=struct {var seen=std.atomic.Value(bool).init(false);};
++    if(!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))
++        std.debug.print("rsi shared expert L2 window {d} capacity {d}\n",.{weights_span[1],capacity});
++}
++
+ fn i32a(a: *cuda.Args, v: usize) void {
+     a.add(@as(c_int, @intCast(v)));
+ }
+@@ -229,6 +278,10 @@
+ /// expert outputs weighted by wts, summed in slot order. x bf16 [R, D] (row stride x_stride elements), pick int32 and
+ /// wts fp32 [R, slots] contiguous; every pick an expert id (the shared expert is the last).
+ pub fn prompt(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, x: u64, x_stride: usize, pick: u64, wts: u64, out: u64, r: usize, limit: f32) !void {
++    return promptWindow(k,s,ex,sc,x,x_stride,pick,wts,out,r,limit,k.window_capacity);
++}
++
++fn promptWindow(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, x: u64, x_stride: usize, pick: u64, wts: u64, out: u64, r: usize, limit: f32, capacity:usize) !void {
+     const d: usize = ex.dims;
+     const i: usize = ex.width;
+     const e: usize = ex.count;
+@@ -286,7 +339,7 @@
+     for ([_]u64{ sc.xg, sc.xu, ex.gate_ptr, ex.up_ptr, ex.gate_k2, ex.up_k2, sc.ids, sc.count, sc.members, sc.z }) |v| a.add(v);
+     for ([_]usize{ d, i, p, cgu[2], cgu[1], maxm, slots, n_gu }) |v| i32a(&a, v);
+     a.add(sc.work_gu);
+-    if (n_gu > 0) try launch(mma, s, .{ 1, i / mma_cols, n_gu * 2 }, 256, &a);
++    if (n_gu > 0) try launchShared(mma, s, .{ 1, i / mma_cols, n_gu * 2 }, 256, &a,ex.shared_gate,capacity);
+ 
+     a = .{};
+     for ([_]u64{ sc.z, pick, ex.svh_g, ex.svh_u, ex.suh_d, sc.xd }) |v| a.add(v);
+@@ -300,7 +353,7 @@
+     for ([_]u64{ sc.xd, sc.xd, ex.down_ptr, ex.down_ptr, ex.down_k2, ex.down_k2, sc.ids, sc.count, sc.members, sc.z }) |v| a.add(v);
+     for ([_]usize{ i, d, p, 1, maxm, slots, n_d }) |v| i32a(&a, v);
+     a.add(sc.work_d);
+-    if (n_d > 0) try launch(down, s, .{ 1, d / 128, n_d }, 4 * 32, &a);
++    if (n_d > 0) try launchShared(down, s, .{ 1, d / 128, n_d }, 4 * 32, &a,ex.shared_down,capacity);
+ 
+     a = .{};
+     for ([_]u64{ sc.z, pick, ex.svh_d, sc.no_y, wts, 0, out }) |v| a.add(v);

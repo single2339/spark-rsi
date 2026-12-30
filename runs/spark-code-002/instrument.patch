@@ -1,0 +1,42 @@
+--- a/zig/src/families/dsv41/round.zig
++++ b/zig/src/families/dsv41/round.zig
+@@ -406,7 +406,7 @@
+         rd.pf_out = false;
+     }
+ 
+-    pub const max_clocks = 512;
++    pub const max_clocks = 1024;
+     pub const clock_start = 250; // the forward's start
+     pub const clock_wait = 251; // before a stretch: the GPU waiting on the host since the last clock
+     pub const clock_tail = 252; // after a stretch: its work past its last phase
+@@ -746,7 +746,20 @@
+         try tw.catRank(e, ch.xsd.xd, tw.xd_full, R * ch.xsd.slots, tw.gu, 2);
+         try rd.mark(e, .m_x);
+         try exl3_experts2d.decodeDown(e.ex, e.s, lay.experts, ch.xsd, tw.xd_full, rd.pick, rd.mw, rd.pm, R);
+-    } else try exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit);
++    } else {
++        var launches = try exl3_experts.decodeLaunches(lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit);
++        for (&launches) |*l| {
++            const f = switch (l.kernel) {
++                .prep => e.ex.decode_prep,
++                .gate_up => e.ex.cp[l.range][0] orelse return error.MissingKernel,
++                .down => e.ex.cp[l.range][1] orelse return error.MissingKernel,
++            };
++            try cuda.launch.launch(f, l.cfg, e.s, &l.args);
++            try rd.mark(e, switch (l.kernel) {
++                .prep => .expert_prep, .gate_up => .expert_gate_up, .down => .expert_down,
++            });
++        }
++    }
+     // the prefetch behind the experts: the next layer's attention mix and input linears (an Engram layer: the first
+     // 4 MiB of its wkv), after the last layer the head
+     if (li + 1 < e.w.layers.len) {
+@@ -776,7 +789,7 @@
+ /// A round's GPU time by phase (tf-dsv41-lanes --profile 2): a timing event on the main stream at each phase's end,
+ /// the elapsed times read after the round. Eager rounds only (in a graph the events would be captured).
+ pub const PhaseTimer = struct {
+-    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x };
++    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x, expert_prep, expert_gate_up, expert_down };
+     pub const phases = @typeInfo(Phase).@"enum".field_names;
+     const max_marks = 1024;
+     events: []cuda.Event,

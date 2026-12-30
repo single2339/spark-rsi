@@ -1,0 +1,186 @@
+--- a/zig/kernels/cuda/experts_prefill.cu
++++ b/zig/kernels/cuda/experts_prefill.cu
+@@ -641,3 +641,125 @@
+ 
+ }
+ #endif
++
++#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ == 1210
++#define TF_BIT_RANK 0
++// TensorFold EXL3 device code from the installed Spark checkout.
++#include <cuda_fp16.h>
++#include <cuda_bf16.h>
++namespace tf_small_prep {
++constexpr float HAD_SCALE = 0.08838834764831845f;
++// Walsh-Hadamard transform of 128 values, 4 a lane, fixed butterfly order (strides 1, 2 in registers, 4..64 across lanes).
++__device__ __forceinline__ void fwht128(float (&v)[4], int lane) {
++    float a = v[0] + v[1], b = v[0] - v[1], c = v[2] + v[3], d = v[2] - v[3];
++    v[0] = a + c; v[1] = b + d; v[2] = a - c; v[3] = b - d;
++#pragma unroll
++    for (int m = 1; m < 32; m <<= 1) {
++#pragma unroll
++        for (int j = 0; j < 4; ++j) {
++            float o = __shfl_xor_sync(0xffffffffu, v[j], m);
++            v[j] = (lane & m) ? o - v[j] : v[j] + o;
++        }
++    }
++}
++
++template <typename T> __device__ __forceinline__ float to_f(T v);
++template <> __device__ __forceinline__ float to_f<__nv_bfloat16>(__nv_bfloat16 v) { return __bfloat162float(v); }
++template <> __device__ __forceinline__ float to_f<half>(half v) { return __half2float(v); }
++
++constexpr int PREP_THREADS = 256;
++
++using TIN = __nv_bfloat16;
++extern "C" __global__ void __launch_bounds__(PREP_THREADS) tf_small_prep_kernel(
++    const TIN* __restrict__ x, int x_stride, const int* __restrict__ pick, const half* __restrict__ suh0,
++    const half* __restrict__ suh1, half* __restrict__ out0, half* __restrict__ out1, int, int, int, int R,
++    int* __restrict__ uids, int* __restrict__ ucount, int* __restrict__ members, int maxm,
++    const float* __restrict__ wts, const float* __restrict__ y, const float* __restrict__ add, float* __restrict__ out,
++    int D, int store_y, int* __restrict__ epoch) {
++    constexpr int K=5120, slots=7, E=385;
++    const int n = R * slots;
++    asm volatile("griddepcontrol.launch_dependents;\n" ::: "memory");   // gate/up (it waits for this grid's end)
++    if (blockIdx.x == 0 && threadIdx.x == 0 && epoch != nullptr) epoch[0] += 1;     // this launch's number
++    if (blockIdx.x == 0) {
++// Up to four rows of seven routed slots. Keep expert IDs in ascending order.
++        __shared__ unsigned routed_mask;
++        if (threadIdx.x < 32) {
++            const int lane = threadIdx.x;
++            const int id = lane < n ? pick[lane] : -1;
++            const bool valid = lane < n && (unsigned)id < (unsigned)E;
++            const unsigned mask = __ballot_sync(0xffffffffu, valid);
++            const unsigned equal = __match_any_sync(0xffffffffu, id);
++            const int pos = __popc(equal & ((1u << lane) - 1));
++            const unsigned leaders = __ballot_sync(0xffffffffu, valid && pos == 0);
++            int place = 0;
++#if TF_BIT_RANK
++            unsigned same = leaders, smaller = 0;
++#pragma unroll
++            for (int bit = 8; bit >= 0; --bit) {
++                const bool one = ((unsigned)id >> bit) & 1u;
++                const unsigned ones = __ballot_sync(0xffffffffu, one);
++                if (one) smaller |= same & ~ones;
++                same &= one ? ones : ~ones;
++            }
++            place = __popc(smaller);
++#else
++            for (unsigned todo = leaders; todo; todo &= todo - 1) {
++                const int other = __shfl_sync(0xffffffffu, id, __ffs(todo) - 1);
++                place += other < id;
++            }
++#endif
++            if (valid) {
++                if (pos < maxm) members[place * maxm + pos] = lane / slots * 32 + lane % slots;
++                if (pos == 0) {
++                    uids[place] = id;
++                    for (int k = __popc(equal); k < maxm; ++k) members[place * maxm + k] = -1;
++                }
++            }
++            if (lane == 0) {
++                *ucount = __popc(leaders);
++                routed_mask = mask;
++            }
++        }
++        __syncthreads();
++        if (wts == nullptr) return;
++        for (int r = 0; r < R; ++r) {
++            if ((routed_mask >> (r * slots)) & ((1u << slots) - 1)) continue;
++            for (int d = threadIdx.x * 4; d < D; d += PREP_THREADS * 4) {
++                float acc[4] = {0.f, 0.f, 0.f, 0.f};
++                for (int q = 0; q < slots; ++q) {
++                    const float w = wts[r * slots + q];
++#pragma unroll
++                    for (int j = 0; j < 4; ++j)
++                        acc[j] = fmaf(w, store_y ? y[((size_t)r * slots + q) * D + d + j] : 0.f, acc[j]);
++                }
++#pragma unroll
++                for (int j = 0; j < 4; ++j)
++                    out[(size_t)r * D + d + j] = add ? __fadd_rn(acc[j], add[(size_t)r * D + d + j]) : acc[j];
++            }
++        }
++        return;
++    }
++    // rot_in_kernel's program (member row p, 128-block blk, matrix mat), one a warp
++    const int nblk = K / 128;
++    const int item = (blockIdx.x - 1) * (PREP_THREADS / 32) + (threadIdx.x >> 5);
++    if (item >= n * nblk * 2) return;
++    const int p = item / (nblk * 2), mat = (item / nblk) % 2, blk = item % nblk;
++    const int row = p / slots;
++    const int e = pick[p];
++    if (e < 0 || e >= E) return;
++    const int lane = threadIdx.x & 31;
++    const half* suh = (mat ? suh1 : suh0) + (size_t)e * K + blk * 128 + 4 * lane;
++    const TIN* xr = x + (size_t)row * x_stride + blk * 128 + 4 * lane;
++    float v[4];
++#pragma unroll
++    for (int j = 0; j < 4; ++j) v[j] = to_f<TIN>(xr[j]) * __half2float(suh[j]);
++    fwht128(v, lane);
++    half* o = (mat ? out1 : out0) + (size_t)p * K + blk * 128 + 4 * lane;
++#pragma unroll
++    for (int j = 0; j < 4; ++j) o[j] = __float2half_rn(v[j] * HAD_SCALE);
++}
++
++}
++
++#undef TF_BIT_RANK
++#endif
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -52,6 +52,7 @@
+ pub const Kernels = struct {
+     solo_module: ?cuda.Module = null,
+     solo_gate: cuda.Function = undefined,
++    small_prep: ?cuda.Function = null,
+     base: cuda.Module,
+     cb: cuda.Module,
+     group_count: cuda.Function,
+@@ -121,6 +122,7 @@
+                 module.unload();
+                 return k;
+             };
++            k.small_prep = module.function("tf_small_prep_kernel") catch null;
+             k.solo_module = module;
+         }
+         return k;
+@@ -421,7 +423,16 @@
+         .gate_up => k.cp[l.range][0] orelse return error.MissingKernel,
+         .down => k.cp[l.range][1] orelse return error.MissingKernel,
+     };
+-    if (target) fs[1] = narrowGate(k, ex, sc.slots, r) orelse fs[1];
++    if (target) {
++        if (narrowGate(k, ex, sc.slots, r)) |gate| {
++            fs[1] = gate;
++            if (k.small_prep) |prep| {
++                fs[0] = prep;
++                const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++                if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo FIXEDSHUFFLE rows={d}\n", .{r});
++            }
++        }
++    }
+     for (&ls, fs) |*l, f| try cuda.launch.launch(f, l.cfg, s, &l.args);
+ }
+ 
+--- a/zig/src/families/dsv41/lanes_main.zig
++++ b/zig/src/families/dsv41/lanes_main.zig
+@@ -230,6 +230,8 @@
+             try w.print("{{\"rank\": 0, \"request\": {d}, \"name\": \"{s}\", \"prompt_tokens\": {d}, \"prefill_s\": {d:.2}}}\n", .{ j.index, r.name, r.prompt.len, seconds(j.began, io) });
+             try w.flush();
+         }
++        const trace_single = ln.prof != null and par == 1 and admitted == finished + 1;
++        const before = if (trace_single) jobs[finished].stream.emitted().len else 0;
+         const s0 = m.now();
+         if (core.live.items.len > 0) core.step() catch |err| {
+             try w.print("{{\"rank\": 0, \"step\": {d}, \"error\": \"{s}\"}}\n", .{ core.steps, @errorName(err) });
+@@ -237,6 +239,10 @@
+             return 1;
+         };
+         step_ns += m.now() - s0;
++        if (trace_single) {
++            const j = &jobs[finished];
++            try w.print("{{\"rank\":0,\"verify_request\":{d},\"round\":{d},\"forward_ns\":{d},\"committed\":{d},\"before\":{d}}}\n", .{j.index, j.stream.rounds, m.t_forward, j.stream.emitted().len - before, before});
++        }
+         // the finished streams' replies
+         for (jobs[0..admitted]) |*j| {
+             if (j.done or !j.stream.finished) continue;

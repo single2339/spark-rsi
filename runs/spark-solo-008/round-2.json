@@ -1,0 +1,5 @@
+{
+  "candidate": "SHUFFLE",
+  "rationale": "Shuffle-based ranking avoids atomics and may cut prep overhead versus BITRANK.",
+  "failure_condition": "If shuffle latency exceeds atomic savings, group overhead cannot close the 120 tps gap."
+}

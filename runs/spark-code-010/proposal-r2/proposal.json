@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "draft_block_work",
+  "file": "zig/src/families/dsv41/model.zig",
+  "source_sha256": "805399f6b5b2c53556bb4f4d95d5c7f65ad0329f8347c33003f79b06d2ff8974",
+  "hypothesis": "For the observed multi-row workload with dr.n==8, steps<=5, and tokens.len<=4, temporarily narrowing the drafter width to 5 reduces GPU work per pass while preserving all other paths; width is restored via defer."
+}

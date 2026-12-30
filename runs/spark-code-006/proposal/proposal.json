@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "_rowmm_parts",
+  "file": "zig/src/families/dsv41/tri_norm.zig",
+  "source_sha256": "2292637a2c84e5762d664998a0c6bf5045ae6a8e4df5a9a2c6ad385458382f74",
+  "hypothesis": "For 17-24 verification rows at K=5120, the single _rowmm_parts launch over all rows exceeds the supported row range and falls back to rowmm2 (MissingTritonVariant). Splitting the gate projection into independent row blocks of up to 16 via rowmmGate itself keeps each launch within the supported shape, preserves per-row chunk sums, BF16/FP32 strides, and returns the original nonzero kc."
+}

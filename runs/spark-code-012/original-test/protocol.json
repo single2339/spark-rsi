@@ -1,0 +1,70 @@
+{
+  "split": "test",
+  "tasks": [
+    {
+      "id": "t12-seq",
+      "prompt": "Write the even integers from 514 to 550 inclusive in increasing order. Respond only with the numbers, separated by commas.",
+      "expected": [
+        514,
+        516,
+        518,
+        520,
+        522,
+        524,
+        526,
+        528,
+        530,
+        532,
+        534,
+        536,
+        538,
+        540,
+        542,
+        544,
+        546,
+        548,
+        550
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t12-quotes",
+      "prompt": "Transcribe the sentence inside quotation marks exactly. Output the sentence alone without quotation marks. \"After the third measurement, the operator removed the copper plate, cleaned the contact surface, and repeated the calibration at room temperature.\"",
+      "expected": "After the third measurement, the operator removed the copper plate, cleaned the contact surface, and repeated the calibration at room temperature.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t12-label",
+      "prompt": "The first run used reagent HL-92, the second used ZT-36 and the third used NE-48. Return only the label of the second reagent.",
+      "expected": "ZT-36",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t12-sorted",
+      "prompt": "For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. Final sensor readings were 715, 579, 822 and 654. Return all four in ascending order. Output only numbers separated by commas.",
+      "expected": [
+        579,
+        654,
+        715,
+        822
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    }
+  ],
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "repeats": 5,
+  "reference": "unaltered production binary"
+}

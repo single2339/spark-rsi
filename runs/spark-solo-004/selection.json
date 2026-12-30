@@ -1,0 +1,61 @@
+{
+  "selected": "EXPERT_FIRST",
+  "history": {
+    "solo-003": {
+      "scores": {
+        "A": {
+          "tps": 57.44839648087458,
+          "e2e": 54.51625559428801,
+          "mean_ttft_s": 0.1416980370009292,
+          "tokens": 2482
+        }
+      },
+      "quality": true,
+      "rounds": 1308,
+      "accepted": 1172,
+      "drafted": 2144
+    },
+    "EXPERT_FIRST": {
+      "scores": {
+        "B": {
+          "tps": 57.453490060088384,
+          "e2e": 54.45074421500848,
+          "mean_ttft_s": 0.14505760655124,
+          "tokens": 2482
+        }
+      },
+      "quality": true,
+      "rounds": 1308,
+      "accepted": 1172,
+      "drafted": 2144
+    },
+    "FLOOR2": {
+      "scores": {
+        "B": {
+          "tps": 56.603194187503206,
+          "e2e": 53.715511040272126,
+          "mean_ttft_s": 0.144297203661861,
+          "tokens": 2482
+        }
+      },
+      "quality": true,
+      "rounds": 1259,
+      "accepted": 1221,
+      "drafted": 2673
+    },
+    "ADAPT5": {
+      "scores": {
+        "B": {
+          "tps": 57.046268983921664,
+          "e2e": 54.03894679826038,
+          "mean_ttft_s": 0.1464909098916299,
+          "tokens": 2482
+        }
+      },
+      "quality": true,
+      "rounds": 1304,
+      "accepted": 1176,
+      "drafted": 2184
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "reference": "parent",
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "split": "test",
+  "repeats": 5,
+  "tasks": [
+    {
+      "id": "t15-series",
+      "prompt": "List the even integers from 318 through 360 inclusive, smallest first. Return only comma-separated integers.",
+      "expected": [
+        318,
+        320,
+        322,
+        324,
+        326,
+        328,
+        330,
+        332,
+        334,
+        336,
+        338,
+        340,
+        342,
+        344,
+        346,
+        348,
+        350,
+        352,
+        354,
+        356,
+        358,
+        360
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t15-note",
+      "prompt": "Copy the following sentence exactly and return nothing else. The sampling team moved the gauge to the upstream station, marked the location on the map, and measured the flow before noon.",
+      "expected": "The sampling team moved the gauge to the upstream station, marked the location on the map, and measured the flow before noon.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t15-code",
+      "prompt": "The working calibrator is DF-58, the spare is JT-24, and the discarded one is XL-76. Return only the code for the spare.",
+      "expected": "JT-24",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t15-long",
+      "prompt": "The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. Four readings from the last inspection were 492, 864, 713 and 658. Return these values largest first. Output comma-separated numbers only.",
+      "expected": [
+        864,
+        713,
+        658,
+        492
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    }
+  ]
+}

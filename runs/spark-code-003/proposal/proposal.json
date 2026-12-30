@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "gather_a",
+  "file": "zig/src/families/dsv41/prompt.zig",
+  "source_sha256": "74c8f0e3795574a701b498807fc7c3a49489f3f8d0abf6b10c26e549c4f6daa2",
+  "hypothesis": "Reusing the existing Engine.gatherF32 helper for the non-2D prompt gather path avoids the generic NCCL allGather call and uses the rank-major RDMA gather when the count fits the registered ring, reducing gather_a/gather_m prefill latency on the multi-row workload."
+}

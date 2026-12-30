@@ -1,0 +1,7 @@
+{
+  "recommended": "023",
+  "skip_redundant_verifier_row_patch": true,
+  "measured_training_removable_rows": 0,
+  "training_removable_time_for_this_mechanism_ms": 0,
+  "reason": "No verifier row in any slot repeated its complete causal prefix on training."
+}

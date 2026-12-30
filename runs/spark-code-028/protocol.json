@@ -1,0 +1,17 @@
+{
+  "parent": "023",
+  "kernel_source": "Zeuss5/cuda-exl3@6a1ffc34866e23f484574ce1922a8bca93eb33b2",
+  "shape": [
+    1152,
+    5120
+  ],
+  "scope": "Down only, preserve native gate/up, activation, shared expert, downstream sum and NCCL.",
+  "arms": [
+    16,
+    32
+  ],
+  "selection": "Bitwise equality on raw FP32 output for both ranks, compare mean paired per-layer CUDA event time including dispatch, shared compute, packing and overwrite. Choose fastest exact train arm by larger rank ratio, freeze on transfer. Four natural replies against native per workload. Full throughput, quality and rollback are separate gates.",
+  "order": "ABCCBA or ACBBCA per layer",
+  "training_reference": "runs/spark-code-012/workloads.json#train",
+  "transfer_reference": "runs/spark-code-013/transfer-prompts.json"
+}

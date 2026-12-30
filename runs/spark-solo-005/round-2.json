@@ -1,0 +1,5 @@
+{
+  "candidate": "THIN2",
+  "hypothesis": "THIN3 already specialized the fused gate/up kernel to the narrow 1-4 row regime and improved tps (57.76 vs 57.60) with quality preserved, so the narrow dispatch is validated. The remaining dominant cost is expert_gate_up (~9.6 ms/rank/round), and the original kernel uses a 3-stage cp.async ring. Reducing to a 2-stage ring lowers shared-memory footprint, which can raise occupancy for the tiny 1-4 row tiles where latency hiding is limited by resident warps rather than by deep prefetch. Since live windows are only 1-4 rows, a shallower ring should not starve the pipeline, and higher occupancy may better overlap the fixed per-round overhead.",
+  "risk": "A 2-stage ring reduces global-memory lookahead; if the gate/up weight stream is latency-bound rather than occupancy-bound, the shallower pipeline could stall and regress tps. Also, occupancy gain may be capped by other resources (registers, block count), yielding no benefit. Fallback to baseline remains for unsupported shapes, limiting blast radius."
+}

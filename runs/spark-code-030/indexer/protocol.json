@@ -1,0 +1,8 @@
+{
+  "parent": "023",
+  "cases": [
+    "train",
+    "transfer"
+  ],
+  "scope": "Instrumented prefill only. Compare native selection and device visibility range for every layer/request index call with width <=512; retain native CIDX for attention. Exclude padding stage from the comparison. Track role, actual count, branch, and CUDA stream time. No candidate or promotion from this probe."
+}

@@ -1,0 +1,5 @@
+{
+  "candidate": "CACHED",
+  "rationale": "HINT2 has the best measured first-hit rate (0.6032) and all_rate (0.6013) with quality True, while TAP and HINT4MISS are slightly worse on first-hit and accepted counts. CACHED preserves the highest-development-first-hit predictor arithmetic and only removes redundant draft input uploads on eager single-stream passes, reusing the fixed block index table and already-uploaded embedding seed. This is a feasible source-level optimization that should not alter draft distribution or coverage, so it avoids gaming coverage and targets real post-first decode speed via reduced upload overhead.",
+  "failure_condition": "If removing the two redundant draft input uploads changes the fixed block index table or embedding seed reuse semantics such that first-draft hit rate drops below the HINT2 baseline (first rate < 0.6032 or all_rate < 0.6013), or if exact natural-output checks fail, revert to FREEZE."
+}

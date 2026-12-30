@@ -1,0 +1,9 @@
+{
+  "incumbent": 54.083588236810236,
+  "training": {
+    "COST_TABLE": 54.6131056787909,
+    "SMALL_PADDED": 54.46501759388104,
+    "TARGET_GRAPH": 51.23610818822911
+  },
+  "selected": "COST_TABLE"
+}

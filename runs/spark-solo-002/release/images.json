@@ -1,0 +1,16 @@
+{
+  "head": {
+    "host": "nash@spark-8a95.local",
+    "tag": "local/tensorfold-rsi:solo-002",
+    "image": "sha256:68a0a587b3eaf955d62fd447cc438427d0913c732f3b411571cfa13e272fc975",
+    "binary": "38b774e658fb4f55088ae1fe1f938e6a8a4fa1c7feacbb0ecdf58f256b2f294a",
+    "path": "/opt/tensorfold/native/bin/tensorfold-native"
+  },
+  "worker": {
+    "host": "nash@spark-a0d6.local",
+    "tag": "local/tensorfold-rsi:solo-002",
+    "image": "sha256:e0a40046600b40f10fd77bb127fcae983bf0fd104a5be59aaa1ac1be9e840a06",
+    "binary": "933e166ee015c32d424afe4388ae145c88400c268a294532298d727d26dc9ba5",
+    "path": "/opt/tensorfold/bin/tf-dsv41-lanes"
+  }
+}

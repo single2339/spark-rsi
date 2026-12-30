@@ -1,0 +1,46 @@
+{
+  "parent": "035",
+  "proposal": "proposal.json",
+  "train_order": [
+    [
+      "035",
+      "window"
+    ],
+    [
+      "window",
+      "035"
+    ],
+    [
+      "window",
+      "035"
+    ],
+    [
+      "035",
+      "window"
+    ]
+  ],
+  "test_order": [
+    [
+      "035",
+      "original",
+      "window"
+    ],
+    [
+      "window",
+      "035",
+      "original"
+    ],
+    [
+      "original",
+      "window",
+      "035"
+    ],
+    [
+      "window",
+      "original",
+      "035"
+    ]
+  ],
+  "floor": 0,
+  "metric": "paired mean goodput gain, strict positive over parent on train, validation and independent, exact full signatures and regression. Also require positive independent versus deployed."
+}

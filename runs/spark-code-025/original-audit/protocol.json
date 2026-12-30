@@ -1,0 +1,56 @@
+{
+  "version": "025",
+  "eligible": false,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r25-rank",
+      "prompt": "In a drying trial, red took 31 minutes, gold took 22, navy took 18, and gray took 27. Output ONLY the names of the two fastest as a JSON array, fastest first. No Markdown or explanation.",
+      "expected": [
+        "navy",
+        "gold"
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    },
+    {
+      "id": "r25-evidence",
+      "prompt": "Lab notes: The pump was switched on. The pressure climbed when the vent closed. The trial ended at dusk. Copy exactly the sentence identifying a pressure change and its trigger. Return only that sentence, including punctuation.",
+      "expected": "The pressure climbed when the vent closed.",
+      "max_tokens": 128,
+      "check": "exact"
+    },
+    {
+      "id": "r25-isolate",
+      "prompt": "Bottle P uses salt at 8 C, Q uses sugar at 8 C, R uses sugar at 12 C. Which two isolate the effect of solute at fixed temperature? Output ONLY a JSON array of labels in alphabetical order. No Markdown or explanation.",
+      "expected": [
+        "P",
+        "Q"
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    },
+    {
+      "id": "r25-gains",
+      "prompt": "An experiment records the counts 8, 17 and 23 at baseline and 11, 22 and 30 after a change. Output ONLY the three increases as a JSON array of integers in matching order. No calculations or Markdown.",
+      "expected": [
+        3,
+        5,
+        7
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    }
+  ],
+  "repeats": 4
+}

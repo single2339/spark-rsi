@@ -1,0 +1,6 @@
+{
+  "candidate": "FLOOR2",
+  "rationale": "Trial 1 should target the largest measured phase: moe at ~14.7 ms per rank dominates the round, while attn (~1.74 ms) and gather_a (~1.1 ms) are secondary. FLOOR2 directly amortizes the expensive target expert round by verifying at least two available candidates when both exist, increasing accepted tokens per moe verification. Current acceptance is 1172/2144 drafted (~54.7%) with 1308 rounds; better amortization of the moe phase is the highest-leverage change toward 120 tok/s. ADAPT5 only extends draft length after follow length >=3 and does not directly address the moe bottleneck; FREEZE is not an optimization.",
+  "prediction": "Modest throughput gain over solo-003/EXPERT_FIRST (~57.45 tok/s), likely +3-8% if extra verification rows are cheaper than the saved moe rounds; quality should remain exact because target verification is unchanged.",
+  "failure_condition": "Reject if paired output equality or natural EOS fails, or if tps does not exceed the best measured qualifying arm (~57.45 tok/s) without a compensating reduction in moe rounds; also reject if added verification rows increase e2e latency or TTFT beyond acceptable bounds."
+}

@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "split_grouped_prefill",
+  "file": "zig/src/core/lane_host.zig",
+  "source_sha256": "5c81972f8f34011964969be55d4863af0d0b062c752933c4fa29efcf77c50c96",
+  "hypothesis": "When no jobs are admitted and 1-3 short jobs are queued with multiple lanes available, a single 4ms coalescing delay lets the burst arrive together so the existing count loop can admit up to 4 rows in one prefill group, reducing GPU launches."
+}

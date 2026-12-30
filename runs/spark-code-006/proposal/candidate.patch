@@ -1,0 +1,22 @@
+--- a/zig/src/families/dsv41/tri_norm.zig
++++ b/zig/src/families/dsv41/tri_norm.zig
+@@ -124,6 +124,19 @@
+         try rowmm2(t, x, xs, w, out, rows, k, n);
+         return 0;
+     }
++    if (rows > 16) {
++        var r0: usize = 0;
++        while (r0 < rows) {
++            const rb = @min(rows - r0, 16);
++            const xb = x + r0 * xs;
++            const ob = out + r0 * n * 4;
++            const args = [_]aot.Arg{ p("X", "*bf16", xb), aot.int("xs", @intCast(xs)), p("W", "*fp16", w), p("S", "*fp32", ob), aot.int("rows", @intCast(rb)) };
++            const consts = [_]aot.Const{ ci("K", k), ci("N", n), ci("BN", tile.bn), ci("BK", 256), ci("CPG", tile.cpg), ci("RB", rb), t.pdlConst() };
++            try t.run("_rowmm_parts", .{ tri.cdiv(n, tile.bn), u(kc / tile.cpg), 1 }, &args, &consts);
++            r0 += rb;
++        }
++        return kc;
++    }
+     const args = [_]aot.Arg{ p("X", "*bf16", x), aot.int("xs", @intCast(xs)), p("W", "*fp16", w), p("S", "*fp32", out), aot.int("rows", @intCast(rows)) };
+     const consts = [_]aot.Const{ ci("K", k), ci("N", n), ci("BN", tile.bn), ci("BK", 256), ci("CPG", tile.cpg), ci("RB", rows), t.pdlConst() };
+     try t.run("_rowmm_parts", .{ tri.cdiv(n, tile.bn), u(kc / tile.cpg), 1 }, &args, &consts);

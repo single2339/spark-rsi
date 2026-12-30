@@ -1,0 +1,6 @@
+{
+  "hypothesis": "A one-pass prompt plus all 152 non-EOS proposals with batched vocab head and end-to-end target token checks can meet 348.6 ms TP2 GB10 target feasibility, provided prompt replay boundary is preserved and oracle is excluded from service goodput.",
+  "patch": "Build training-only probe: replay original prompt boundary, append all 152 non-EOS proposals in one 2048-capacity chunk, run batched vocabulary head vs single-position head, verify every target token end-to-end, add deliberately wrong proposal control, and measure expert traffic overlap via per-expert token routing histogram overlap between prompt and proposal passes.",
+  "falsification": "Reject if any true input is dropped from the 512-row prefill, if oracle counts as goodput, if wrong-proposal control passes, or if expert traffic overlap test shows no measurable overlap benefit.",
+  "decision": "Proceed only if all 152 proposals fit one pass, batched head beats single-position head, end-to-end checks pass, wrong control fails, and overlap test is defined; otherwise redesign chunking."
+}

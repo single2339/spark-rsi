@@ -1,0 +1,6 @@
+{
+  "phase": "adaptive-draft-depth",
+  "hypothesis": "A single sub-6 match is a strong enough signal of a degraded window to clamp the next two >5 requests to 5, since train traces show early short rows are reliable and validation shows one miss often precedes further degradation; misses=2 would delay protection too long.",
+  "file": "zig/src/families/dsv41/lanes.zig",
+  "source_sha256": "ed7c797d172889b818585414fd7a95ecffdd58da8fe26d45d64bf10db96453c5"
+}

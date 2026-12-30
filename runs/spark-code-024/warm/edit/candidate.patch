@@ -1,0 +1,29 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -689,6 +689,17 @@
+     pub const FillInput = struct { slot: usize, base: usize, seq: []const i32 };
+ 
+     pub fn fillGroup(m: *Model, inputs: []const FillInput, logits: ?[]f32) !void {
++        try m.clockFillGroup(inputs, logits, 0);
++        const saved = if (logits) |out| try m.gpa.dupe(u8, std.mem.sliceAsBytes(out)) else null;
++        defer if (saved) |copy| m.gpa.free(copy);
++        for (1..3) |rep| {
++            try m.clockFillGroup(inputs, logits, rep);
++            if (saved) |copy| if (!std.mem.eql(u8, copy, std.mem.sliceAsBytes(logits.?))) return error.WarmReplayLogitsChanged;
++        }
++        std.debug.print("{{\"warm_logits_words\":{d},\"warm_repetitions\":2}}\n", .{if (logits) |out| out.len else @as(usize,0)});
++    }
++
++    fn clockFillGroup(m: *Model, inputs: []const FillInput, logits: ?[]f32, warm_rep: usize) !void {
+         const e = &m.eng;
+         const c = e.c;
+         const Group = struct { ch: prompt.Chunk, view: prompt.Caches, shared: prompt.Shared = .{} };
+@@ -821,7 +832,7 @@
+         var sums: [12]f64 = @splat(0);
+         for (1..clock.count) |k| sums[clock.kinds[k]] += try cuda.Event.elapsedMs(clock.events[k-1], clock.events[k]);
+         const elapsed = try cuda.Event.elapsedMs(clock.events[0], clock.events[clock.count-1]);
+-        std.debug.print("{{\"prefill_clock_rows\":{d},\"inputs\":{d},\"events\":{d},\"total_ms\":{d:.5},\"exclusive_ms\":[", .{total,inputs.len,clock.count,elapsed});
++        std.debug.print("{{\"warm_rep\":{d},\"prefill_clock_rows\":{d},\"inputs\":{d},\"events\":{d},\"total_ms\":{d:.5},\"exclusive_ms\":[", .{warm_rep,total,inputs.len,clock.count,elapsed});
+         for (sums[1..],0..) |ms,k| std.debug.print("{s}{d:.5}", .{if(k==0) "" else ",",ms});
+         std.debug.print("]}}\n", .{});
+         std.debug.print("{{\"group_prefill\":{d},\"input_rows\":{d}}}\n", .{ inputs.len, total });

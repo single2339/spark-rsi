@@ -1,0 +1,128 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -192,6 +192,10 @@
+ /// Caller guarantees disjoint allocated buffers; ws.rows is capacity; groups have contiguous unpadded
+ /// bf16[R,D], int32[R,slots], f32[R,slots], distinct f32[R,D] output.
+ pub fn promptBatch(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, ws: RoutedRows, groups: []const RoutedRows, limit: f32) !void {
++    return batchRows(k,s,ex,sc,ws,groups,limit,false);
++}
++
++pub fn batchRows(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, ws: RoutedRows, groups: []const RoutedRows, limit: f32, final_suffix: bool) !void {
+     if (groups.len == 0) return error.NoGroups;
+     const d: usize = ex.dims;
+     const slots = sc.slots;
+@@ -201,7 +205,7 @@
+         if (g.rows > @min(ws.rows, sc.rows) - total) return error.NotAPromptChunk;
+         total += g.rows;
+     }
+-    if (total > ws.rows or total > sc.rows or total < exact_rows) return error.NotAPromptChunk;
++    if (total > ws.rows or total > sc.rows or (!final_suffix and total < exact_rows)) return error.NotAPromptChunk;
+     const xb = d * @sizeOf(u16);
+     const pb = slots * @sizeOf(i32);
+     const wb = slots * @sizeOf(f32);
+@@ -216,7 +220,7 @@
+         try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_w, g.wts, g.rows * wb, s.handle), "pack rows");
+         off += g.rows;
+     }
+-    try prompt(k, s, ex, sc, ws.x, d, ws.pick, ws.wts, ws.out, total, limit);
++    try promptRows(k, s, ex, sc, ws.x, d, ws.pick, ws.wts, ws.out, total, limit);
+     off = 0;
+     for (groups) |g| {
+         const src = ws.out + off * ob;
+@@ -229,11 +233,16 @@
+ /// expert outputs weighted by wts, summed in slot order. x bf16 [R, D] (row stride x_stride elements), pick int32 and
+ /// wts fp32 [R, slots] contiguous; every pick an expert id (the shared expert is the last).
+ pub fn prompt(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, x: u64, x_stride: usize, pick: u64, wts: u64, out: u64, r: usize, limit: f32) !void {
++    if (r < exact_rows) return error.NotAPromptChunk;
++    return promptRows(k,s,ex,sc,x,x_stride,pick,wts,out,r,limit);
++}
++
++fn promptRows(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, x: u64, x_stride: usize, pick: u64, wts: u64, out: u64, r: usize, limit: f32) !void {
+     const d: usize = ex.dims;
+     const i: usize = ex.width;
+     const e: usize = ex.count;
+     const slots = sc.slots;
+-    if (r < exact_rows or r > sc.rows) return error.NotAPromptChunk;
++    if (r == 0 or r > sc.rows) return error.NotAPromptChunk;
+     if (slots > 32 or i % 128 != 0 or d % 128 != 0) return error.UnsupportedShape;
+     const cgu = try config(d, i, true);
+     const cd = try config(i, d, false);
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -732,6 +732,7 @@
+             for (input.seq, 0..) |id, j| m.ids64[j] = id;
+             try prompt.begin(e, ch, m.ids64[0..n], 0, m.host_pos);
+         }
++        var final_suffix=false;
+         for (0..c.layers) |li| {
+             var rows: usize = 0;
+             for (inputs, states, 0..) |input, *state, j| {
+@@ -755,7 +756,36 @@
+             }
+             if (rows >= exl3_experts.exact_rows) {
+                 const ws: exl3_experts.RoutedRows = .{ .x = m.ch.x, .pick = m.ch.pick, .wts = m.ch.wts, .out = m.ch.pm, .rows = m.ch.cap };
+-                try exl3_experts.promptBatch(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, ws, routed[0..inputs.len], c.swiglu_limit);
++                final_suffix=li+1==c.layers;
++                if(final_suffix) {
++                    try exl3_experts.promptBatch(e.ex,e.s,e.w.layers[li].experts,m.ch.xs,ws,routed[0..inputs.len],c.swiglu_limit);
++                    const bytes=c.hidden*4;
++                    const ref=try m.gpa.alloc(u8,bytes*inputs.len);
++                    defer m.gpa.free(ref);
++                    try e.s.synchronize();
++                    for(routed[0..inputs.len],0..) |g,j| try e.d.check(e.d.api.cuMemcpyDtoH_v2(ref[j*bytes..].ptr,g.out+(g.rows-1)*bytes,bytes),"reference final row");
++                    // All cache updates and DSpark taps precede this FFN. The head consumes each last row.
++                    for(routed[0..inputs.len]) |*g| {
++                        const skip=g.rows-1;
++                        g.x+=skip*c.hidden*2;
++                        g.pick+=skip*e.slots()*4;
++                        g.wts+=skip*e.slots()*4;
++                        g.rows=1;
++                    }
++                    try exl3_experts.batchRows(e.ex,e.s,e.w.layers[li].experts,m.ch.xs,ws,routed[0..inputs.len],c.swiglu_limit,true);
++                    const Notice=struct { var seen=false; };
++                    if(!Notice.seen){std.debug.print("rsi final expert rows\n",.{});Notice.seen=true;}
++                    try e.s.synchronize();
++                    const got=try m.gpa.alloc(u8,bytes);
++                    defer m.gpa.free(got);
++                    for(routed[0..inputs.len],0..) |g,j| {
++                        try e.d.check(e.d.api.cuMemcpyDtoH_v2(got.ptr,g.out,bytes),"candidate final row");
++                        if(!std.mem.eql(u8,got,ref[j*bytes..][0..bytes])) return error.FinalRowMismatch;
++                    }
++                    std.debug.print("{{\"tail_check\":{d},\"kept\":{d},\"bytes\":{d}}}\n",.{rows,inputs.len,bytes*inputs.len});
++                } else {
++                    try exl3_experts.promptBatch(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, ws, routed[0..inputs.len], c.swiglu_limit);
++                }
+             } else {
+                 for (states) |*state| try prompt.applyMoe(e, &state.ch, li);
+             }
+@@ -764,7 +794,7 @@
+                 errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
+                 for (states) |*state| {
+                     const ch = &state.ch;
+-                    try prompt.gather(e, ch, ch.pm, ch.gm);
++                    if(final_suffix) try e.comm.allGather(ch.pm,ch.gm,c.hidden,.f32,e.s) else try prompt.gather(e,ch,ch.pm,ch.gm);
+                 }
+             }
+             try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
+@@ -773,10 +803,19 @@
+         const head_x = if (grouped_head) try arena.take(inputs.len * c.hidden * 2) else 0;
+         for (inputs, states, 0..) |input, *state, i| {
+             const ch = &state.ch;
++            var head_view=ch.*;
++            if(final_suffix) {
++                const skip=ch.n-1;
++                head_view.h+=skip*c.hc*c.hidden*2;
++                head_view.pre+=skip*c.hc*4;
++                head_view.post+=skip*c.hc*4;
++                head_view.comb+=skip*c.hc*c.hc*4;
++                head_view.n=1;
++            }
+             if (grouped_head) {
+-                try prompt.lastHeadInput(e, ch, head_x + i * c.hidden * 2);
++                try prompt.lastHeadInput(e, &head_view, head_x + i * c.hidden * 2);
+             } else {
+-                try prompt.head(e, ch);
++                try prompt.head(e, &head_view);
+             }
+             if (m.dr) |*dr| {
+                 const dw = c.hidden;

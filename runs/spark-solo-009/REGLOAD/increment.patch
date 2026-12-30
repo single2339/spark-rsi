@@ -1,0 +1,183 @@
+--- a/zig/kernels/cuda/experts_prefill.cu
++++ b/zig/kernels/cuda/experts_prefill.cu
+@@ -358,47 +358,21 @@
+     const LaneMap<K2> map(lane);
+     const size_t kstride = (size_t)NTILES * TW;
+     const uint32_t* tp = T + ((size_t)kt0 * NTILES + nt0) * TW;
+-    auto issue = [&](int it) {
+-        uint32_t* dst = ring + (it % S) * SW;
+-        const uint32_t* src = tp + (size_t)it * kstride;
+-#pragma unroll
+-        for (int v = 0; v < VPL; ++v) {
+-            const int c = v * 32 + lane;
+-            if ((NV % 32) == 0 || c < NV) cp_async16(dst + 4 * c, src + 4 * c, true);
+-        }
+-    };
+-#pragma unroll
+-    for (int d = 0; d < S - 1; ++d) {
+-        if (d < nkt) issue(d);
+-        cp_async_commit();
+-    }
+-    if constexpr (WAIT) {
+-        // the trellis does not depend on the gate/up grid, the rows do
+-        if (ready_u != nullptr) {
+-            // this expert's rows are complete once its gate/up epilogues have published them (the rest of the gate/up
+-            // grid may still run); the rows are then read from L2
+-            if (lane == 0)
+-                while (ld_acquire(ready_u) != epoch_v) __nanosleep(128);
+-            __syncwarp();
+-        } else {
+-            pdl_wait();
+-        }
+-    }
++    static_assert(!WAIT, "small gate only");
+     auto lp = [](const half* p, bool ok) { return WAIT ? load_pair_cg(p, ok) : load_pair(p, ok); };
+     uint32_t an[4] = {lp(x0 + kt0 * 16, ok0), lp(x1 + kt0 * 16, ok1), lp(x0 + kt0 * 16 + 8, ok0),
+                       lp(x1 + kt0 * 16 + 8, ok1)};
+     for (int it = 0; it < nkt; ++it) {
+-        if (it + S - 1 < nkt) issue(it + S - 1);
+-        cp_async_commit();
+-        cp_async_wait<S - 1>();                           // this step's copies (this lane's) are done
+-        __syncwarp();                                     // ... and every lane's are visible
+-        const uint32_t* st = ring + (it % S) * SW + lane;
++        const uint32_t* step = tp + (size_t)it * kstride;
+         uint32_t w[NT][LW];
+ #pragma unroll
+-        for (int i = 0; i < NT; ++i)
+-#pragma unroll
+-            for (int l = 0; l < LW; ++l) w[i][l] = ((TW % 32) == 0 || l * 32 + lane < TW) ? st[i * TW + l * 32] : 0u;
+-        __syncwarp();                                     // the stage is read before a later step refills it
++        for (int i=0; i<NT; ++i) {
++#pragma unroll
++            for (int l=0; l<LW; ++l) {
++                const int word=l*32+lane;
++                w[i][l]=word<TW ? __ldg(step+i*TW+word) : 0u;
++            }
++        }
+         const uint32_t a[4] = {an[0], an[1], an[2], an[3]};
+         if (it + 1 < nkt) {
+             const int k = (kt0 + it + 1) * 16;
+@@ -430,7 +404,7 @@
+     constexpr int RING = W * S * SW;
+     constexpr int RR = 4;                                 // rows a pass of the warps' reduction (two passes)
+     constexpr int RED = W * RR * NT * 16;
+-    __shared__ __align__(16) uint32_t smem[RING > RED ? RING : RED];
++    __shared__ __align__(16) uint32_t smem[RED];
+     __shared__ int rows_sh[16];
+     __shared__ int last_sh;
+     // expert-major order, the last expert place (the largest id: the shared expert) first
+@@ -473,7 +447,7 @@
+     const int per_split = KT / SK, per_warp = per_split / W;
+     const int kt0 = split * per_split + warp * per_warp;
+     const int nt0 = by * NT;
+-    uint32_t* ring = smem + warp * S * SW;
++    uint32_t* ring = smem;
+     const int* ready_u = (EPI == 2 && ep.ready != nullptr) ? ep.ready + u : nullptr;
+     const int epoch_v = (EPI == 2 && ep.ready != nullptr) ? *ep.epoch : 0;
+ 
+@@ -513,7 +487,6 @@
+         default:
+             __trap();
+     }
+-    cp_async_wait<0>();
+     __syncthreads();                                      // every warp is done with its ring: it becomes red
+ 
+     // warps' partial sums through shared memory, added in warp order (grouped_kernel's reduction): rows 0-7, then rows
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -409,7 +409,7 @@
+ pub fn narrowGate(k: *const Kernels, ex: weights.Experts, slots: usize, r: usize) ?cuda.Function {
+     if (k.solo_module == null or r == 0 or r > 4 or ex.dims != 5120 or ex.width != 1152 or slots != 7 or ex.count != 385 or ex.k2_gu[0] < 2 or ex.k2_gu[1] > 10) return null;
+     const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
+-    if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo THIN2 rows={d}\n", .{r});
++    if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo REGLOAD rows={d}\n", .{r});
+     return k.solo_gate;
+ }
+ 
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -238,6 +238,7 @@
+ /// Where rank 0's backend calls spend their time (ns, summed; --profile): a round's frame to rank 1, its forward
+ /// and absorb (synchronized apart), the logits' copy to the host and the draws; the drafter passes; the prefills.
+ pub const Profile = struct {
++    last_verify_ns: u64 = 0,
+     send: u64 = 0,
+     enqueue: u64 = 0,
+     forward: u64 = 0,
+@@ -710,6 +711,7 @@
+ 
+     fn verifyFnImpl(ptr: *anyopaque, windows: []const be.Window, out: []be.Verified) anyerror!void {
+         const self = of(ptr);
++        const verify_start = if (self.prof != null) self.m.now() else 0;
+         const m = self.m;
+         const gpa = self.gpa;
+         if (windows.len > max_streams) return error.WindowTooWide;
+@@ -756,6 +758,7 @@
+         const logits: []const f32 = if (greedy) &.{} else try m.roundLogits(rows.ids.len);
+         const t3 = m.now();
+         defer if (self.prof) |*p| {
++            p.last_verify_ns = m.now() - verify_start;
+             p.send += t1 - t0;
+             p.enqueue += m.t_enqueue;
+             p.forward += m.t_forward;
+--- a/zig/src/families/dsv41/lanes_main.zig
++++ b/zig/src/families/dsv41/lanes_main.zig
+@@ -230,6 +230,8 @@
+             try w.print("{{\"rank\": 0, \"request\": {d}, \"name\": \"{s}\", \"prompt_tokens\": {d}, \"prefill_s\": {d:.2}}}\n", .{ j.index, r.name, r.prompt.len, seconds(j.began, io) });
+             try w.flush();
+         }
++        const trace_single = ln.prof != null and par == 1 and admitted == finished + 1;
++        const before = if (trace_single) jobs[finished].stream.emitted().len else 0;
+         const s0 = m.now();
+         if (core.live.items.len > 0) core.step() catch |err| {
+             try w.print("{{\"rank\": 0, \"step\": {d}, \"error\": \"{s}\"}}\n", .{ core.steps, @errorName(err) });
+@@ -237,6 +239,10 @@
+             return 1;
+         };
+         step_ns += m.now() - s0;
++        if (trace_single) {
++            const j = &jobs[finished];
++            try w.print("{{\"rank\":0,\"verify_request\":{d},\"round\":{d},\"verify_ns\":{d},\"forward_ns\":{d},\"committed\":{d},\"before\":{d}}}\n", .{j.index, j.stream.rounds, ln.prof.?.last_verify_ns, m.t_forward, j.stream.emitted().len - before, before});
++        }
+         // the finished streams' replies
+         for (jobs[0..admitted]) |*j| {
+             if (j.done or !j.stream.finished) continue;
+--- a/zig/src/families/dsv41/round.zig
++++ b/zig/src/families/dsv41/round.zig
+@@ -406,7 +406,7 @@
+         rd.pf_out = false;
+     }
+ 
+-    pub const max_clocks = 512;
++    pub const max_clocks = 1024;
+     pub const clock_start = 250; // the forward's start
+     pub const clock_wait = 251; // before a stretch: the GPU waiting on the host since the last clock
+     pub const clock_tail = 252; // after a stretch: its work past its last phase
+@@ -750,6 +750,18 @@
+         try tw.catRank(e, ch.xsd.xd, tw.xd_full, R * ch.xsd.slots, tw.gu, 2);
+         try rd.mark(e, .m_x);
+         try exl3_experts2d.decodeDown(e.ex, e.s, lay.experts, ch.xsd, tw.xd_full, rd.pick, rd.mw, rd.pm, R);
++    } else if (rd.timer != null or (rd.clk != 0 and rd.clk_marks)) {
++        var launches = try exl3_experts.decodeLaunches(lay.experts,ch.xsd,rd.x,c.hidden,rd.pick,rd.mw,rd.pm,R,c.swiglu_limit);
++        const fast = if (e.world == 2) exl3_experts.narrowGate(e.ex,lay.experts,ch.xsd.slots,R) else null;
++        for (&launches) |*l| {
++            const f = switch (l.kernel) {
++                .prep => e.ex.decode_prep,
++                .gate_up => fast orelse e.ex.cp[l.range][0] orelse return error.MissingKernel,
++                .down => e.ex.cp[l.range][1] orelse return error.MissingKernel,
++            };
++            try cuda.launch.launch(f,l.cfg,e.s,&l.args);
++            try rd.mark(e,switch(l.kernel){.prep=>.expert_prep,.gate_up=>.expert_gate_up,.down=>.expert_down});
++        }
+     } else try exl3_experts.decodeTarget(e.ex, e.s, lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit, e.world == 2);
+     // the prefetch behind the experts: the next layer's attention mix and input linears (an Engram layer: the first
+     // 4 MiB of its wkv), after the last layer the head
+@@ -780,7 +792,7 @@
+ /// A round's GPU time by phase (tf-dsv41-lanes --profile 2): a timing event on the main stream at each phase's end,
+ /// the elapsed times read after the round. Eager rounds only (in a graph the events would be captured).
+ pub const PhaseTimer = struct {
+-    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x };
++    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x, expert_prep, expert_gate_up, expert_down };
+     pub const phases = @typeInfo(Phase).@"enum".field_names;
+     const max_marks = 1024;
+     events: []cuda.Event,

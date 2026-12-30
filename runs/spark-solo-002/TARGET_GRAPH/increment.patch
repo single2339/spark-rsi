@@ -1,0 +1,35 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -100,6 +100,7 @@
+     rings: []u64, // each layer's window rings, max_streams slots
+     ring_view: []u64, // a filling stream's slot of them
+     rd: round.Round,
++    solo_graphs: bool = false,
+     graphs: ?round.Graphs = null,
+     pgraphs: ?draft.PassGraphs = null, // the drafter pass as CUDA graphs (with graphs)
+     dpool: ?draft.Pool = null,
+@@ -294,7 +295,8 @@
+         }
+         m.rd = try round.Round.init(&m.eng, &m.arena, a, o.pool);
+         m.amax = try m.arena.take(round.max_rows * 4);
+-        if (o.graphs) m.graphs = round.Graphs.init(gpa);
++        m.solo_graphs = !o.graphs and m.world == 2 and m.eng.c.hidden == 5120 and m.eng.two == null;
++        if (o.graphs or m.solo_graphs) m.graphs = round.Graphs.init(gpa);
+         if (o.side) try m.rd.useSide(&m.eng);
+         if (o.prefetch) try m.rd.usePrefetch(&m.eng);
+         if (o.drafts) {
+@@ -822,7 +824,13 @@
+         const e = &m.eng;
+         if (m.prof) try m.stream.synchronize(); // (the GPU idle, so the issue time shows whether the host keeps it fed)
+         const t0 = m.now();
+-        try round.forward(e, &m.rd, &m.ch, &m.caches, m.rings, if (m.eh) |*x| x else null, &.{}, rows, m.pool_cap, null, if (m.graphs) |*g| g else null);
++        const use_graph = !m.solo_graphs or absorb.len == 1;
++        try round.forward(e, &m.rd, &m.ch, &m.caches, m.rings, if (m.eh) |*x| x else null, &.{}, rows, m.pool_cap, null, if (use_graph and m.graphs != null) &m.graphs.? else null);
++        if (m.solo_graphs and use_graph and m.graphs.?.map.count() != 0) {
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))
++                std.debug.print("rsi solo TARGET_GRAPH cached {d}\n", .{m.graphs.?.map.count()});
++        }
+         if (m.prof) {
+             m.t_enqueue = m.now() - t0;
+             try m.stream.synchronize();

@@ -1,0 +1,203 @@
+--- a/zig/kernels/cuda/experts_prefill.cu
++++ b/zig/kernels/cuda/experts_prefill.cu
+@@ -155,3 +155,36 @@
+     const __nv_bfloat16*, int, int, const uint4*, int, int, const int*, const int*, const int*, void*, int, float);
+ TF_PREFILL(1)
+ TF_PREFILL(3)
++
++// Each row retains the first largest ID. A NaN at global token zero overrides both shards.
++extern "C" __global__ void tf_compact_vocab(const float *input, int width, int rank, int2 *output) {
++    __shared__ unsigned keys[256];
++    __shared__ int ids[256];
++    const int tid = threadIdx.x;
++    const float *row = input + static_cast<size_t>(blockIdx.x) * width;
++    unsigned best = 0;
++    int id = -1;
++    for (int i=tid; i<width; i+=blockDim.x) {
++        unsigned bits = __float_as_uint(row[i]);
++        unsigned magnitude = bits & 0x7fffffffu;
++        if (magnitude > 0x7f800000u) continue;
++        if (magnitude == 0) bits = 0;
++        unsigned key = (bits & 0x80000000u) ? ~bits : bits ^ 0x80000000u;
++        if (id < 0 || key > best) { best=key; id=i; }
++    }
++    keys[tid]=best; ids[tid]=id;
++    __syncthreads();
++    for (int step=128; step; step/=2) {
++        if (tid<step && ids[tid+step]>=0 &&
++            (ids[tid]<0 || keys[tid+step]>keys[tid] ||
++             (keys[tid+step]==keys[tid] && ids[tid+step]<ids[tid]))) {
++            keys[tid]=keys[tid+step]; ids[tid]=ids[tid+step];
++        }
++        __syncthreads();
++    }
++    if (tid==0) {
++        int winner=ids[0];
++        if (rank==0 && (__float_as_uint(row[0]) & 0x7fffffffu)>0x7f800000u) winner=-2;
++        output[blockIdx.x]=make_int2(static_cast<int>(keys[0]),winner<0 ? winner : rank*width+winner);
++    }
++}
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -38,7 +38,7 @@
+ pub var logits_sha = false;
+ 
+ /// The primitives rank 0 sends rank 1 (each frame: kind u8, step u64, its fields little-endian).
+-pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9, fill_group = 10, fill_group_head = 11 };
++pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9, fill_group = 10, fill_group_head = 11, verify_compact = 12 };
+ 
+ /// A frame being written.
+ pub const Wire = struct {
+@@ -728,7 +728,16 @@
+             wins[k] = .{ .slot = l.slot, .base = l.base, .end = l.end, .start = start, .absorb = m.drafting() and w.stream.drafts, .ids = ids[k][0..rows] };
+         }
+         const t0 = m.now();
+-        if (try self.begin(.verify)) {
++        var greedy = true;
++        for (windows) |w| {
++            if (w.stream.sampling) |sm| if (sm.temperature > 0) {
++                greedy = false;
++            };
++        }
++        const compact = greedy and m.compact_fn != null and !logits_sha and !m.prof;
++        if (compact) m.rd.compact_fn = m.compact_fn;
++        defer m.rd.compact_fn = null;
++        if (try self.begin(if (compact) .verify_compact else .verify)) {
+             try self.wire.int(gpa, u32, @intCast(windows.len));
+             for (wins[0..windows.len]) |w| {
+                 try self.wire.int(gpa, u32, @intCast(w.slot));
+@@ -745,13 +754,7 @@
+         try m.verify(rows, self.built.absorb[0..windows.len]);
+         const t2 = m.now();
+         // every row greedy: the device's argmax (R tokens back); else the logits for the host's draws
+-        var greedy = true;
+-        for (windows) |w| {
+-            if (w.stream.sampling) |sm| if (sm.temperature > 0) {
+-                greedy = false;
+-            };
+-        }
+-        const tokens: []const u32 = if (greedy) try m.roundArgmax(rows.ids.len) else &.{};
++        const tokens: []const u32 = if (compact) try m.compactArgmax(rows.ids.len) else if (greedy) try m.roundArgmax(rows.ids.len) else &.{};
+         const logits: []const f32 = if (greedy) &.{} else try m.roundLogits(rows.ids.len);
+         const t3 = m.now();
+         defer if (self.prof) |*p| {
+@@ -1053,6 +1056,7 @@
+             9 => .done,
+             10 => .fill_group,
+             11 => .fill_group_head,
++            12 => .verify_compact,
+             else => return error.BadFrame,
+         };
+         if (try r.int(u64) != step) return error.OutOfStep;
+@@ -1091,7 +1095,9 @@
+                 m.fill_seq = seqs[slot].items; // (a round between two chunks cleared it: the next chunk's read-ahead again)
+                 _ = m.fillChunk(seqs[slot].items[0 .. start + n], start, n, replay) catch |err| refused(err);
+             },
+-            .verify => {
++            .verify, .verify_compact => {
++                if (kind == .verify_compact) m.rd.compact_fn = m.compact_fn orelse return error.MissingCompactKernel;
++                defer m.rd.compact_fn = null;
+                 const nw = try r.int(u32);
+                 if (nw == 0 or nw > max_streams) return error.BadFrame;
+                 var wins: [max_streams]Win = undefined;
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -115,6 +115,8 @@
+     vocab: usize,
+     logits: []f32, // round.max_rows rows of logits on the host
+     amax: u64, // u32 [round.max_rows]: a round's greedy tokens on the device (roundArgmax)
++    compact_module: ?cuda.Module,
++    compact_fn: ?cuda.Function,
+     amax_host: [round.max_rows]u32 = undefined,
+     // the stream a fill is running: its slot and its view of the caches (its extent from base)
+     fill_slot: usize = 0,
+@@ -293,6 +295,15 @@
+             try d.check(d.api.cuMemsetD8Async(r.*, 0, m.streams * m.eng.ringBytes(), m.stream.handle), "cuMemsetD8Async");
+         }
+         m.rd = try round.Round.init(&m.eng, &m.arena, a, o.pool);
++        m.compact_module = null;
++        m.compact_fn = null;
++        if (m.world == 2 and !o.graphs and m.w.head.n == 64640 and (d.capability(0) catch 0) == 121) {
++            m.compact_module = try cuda.Module.load(d, cuda.kernels.experts_prefill);
++            errdefer m.compact_module.?.unload();
++            m.compact_fn = try m.compact_module.?.function("tf_compact_vocab");
++            m.rd.compact_rank = @intCast(m.rank);
++        }
++        errdefer if (m.compact_module) |*module| module.unload();
+         m.amax = try m.arena.take(round.max_rows * 4);
+         if (o.graphs) m.graphs = round.Graphs.init(gpa);
+         if (o.side) try m.rd.useSide(&m.eng);
+@@ -361,6 +372,7 @@
+     pub fn close(m: *Model) void {
+         m.joinAhead();
+         m.stream.synchronize() catch {};
++        if (m.compact_module) |*module| module.unload();
+         if (m.img_buf) |*b| b.free();
+         m.spans.deinit(m.gpa);
+         if (m.graphs) |*g| g.deinit();
+@@ -886,6 +898,20 @@
+ 
+     /// The round's logits, R rows of the vocabulary, on the host (after verify).
+     /// The round's greedy tokens, R rows (the device's argmax of the round's logits, as sampling.argmax), on the host.
++    pub fn compactArgmax(m: *Model, rows: usize) ![]const u32 {
++        const Pair = extern struct { key: u32, id: i32 };
++        var pairs: [2 * round.max_rows]Pair = undefined;
++        try m.stream.synchronize();
++        try m.ctx.d.check(m.ctx.d.api.cuMemcpyDtoH_v2(&pairs, m.rd.compact_pairs, rows * 2 * @sizeOf(Pair)), "compact shard winners");
++        for (0..rows) |i| {
++            const a = pairs[i];
++            const b = pairs[rows+i];
++            m.amax_host[i] = if (a.id == -2) 0 else if (b.id >= 0 and (a.id < 0 or b.key > a.key)) @intCast(b.id) else @intCast(a.id);
++        }
++
++        return m.amax_host[0..rows];
++    }
++
+     pub fn roundArgmax(m: *Model, R: usize) ![]const u32 {
+         const d = m.ctx.d;
+         try m.ops.argmaxRows(m.stream, m.rd.logits, m.vocab, m.vocab, R, m.amax);
+--- a/zig/src/families/dsv41/round.zig
++++ b/zig/src/families/dsv41/round.zig
+@@ -171,6 +171,9 @@
+     ekg: u64, // fp32 [world, R, engram_wkv.n]
+     ekv: u64, // bf16 [R, engram_wkv.n]
+     // the head and the taps
++    compact_fn: ?cuda.Function,
++    compact_rank: i32,
++    compact_pairs: u64,
+     xc: u64, // bf16 [R, D]
+     hl: u64, // fp32 [R, columns]
+     hg: u64, // fp32 [world, R, columns]
+@@ -212,6 +215,9 @@
+         const nb_max = bucketFor(pool_cap, pool_cap);
+         var rd: Round = undefined;
+         rd.r = 0;
++        rd.compact_fn = null;
++        rd.compact_rank = 0;
++        rd.compact_pairs = try a.take(R * 2 * 8);
+         // the profile's clocks off until Model.useClock (rd starts undefined: a field default does not apply)
+         rd.launches = @splat(0);
+         rd.launch_mark = 0;
+@@ -1117,6 +1123,22 @@
+     const hn: usize = w.head.n;
+     try prompt.grouped(e, ch, R, &.{w.head}, &.{rd.xc}, &.{d}, &.{rd.hl}, &.{hn}, &.{.f32});
+     try Probe.check(probe, .head_cols, w.layers.len, rd.hl);
++    if (rd.compact_fn) |kernel| {
++        var args: cuda.Args = .{};
++        args.add(rd.hl);
++        args.add(@as(i32, @intCast(hn)));
++        args.add(rd.compact_rank);
++        args.add(rd.logits);
++        try cuda.launch.launch(kernel, .{ .grid = .{ .x = @intCast(R) }, .block = .{ .x = 256 } }, e.s, &args);
++        try e.gatherF32(rd.logits, rd.compact_pairs, R * 2);
++        const Notice = struct { var seen = false; };
++        if (!Notice.seen) {
++            std.debug.print("rsi compact target head\n", .{});
++            Notice.seen = true;
++        }
++        try rd.mark(e, .head);
++        return;
++    }
+     const hh = if (e.two) |tw| tw.hw[0] + tw.hw[1] else hn; // a rank's vocabulary half (2D: both pairs' quarters)
+     if (e.two) |tw| try tw.quarters(e, rd.hl, rd.hg, R, tw.hw, 4) else try e.gatherF32(rd.hl, rd.hg, R * hn);
+     try Probe.check(probe, .head_gather, w.layers.len, rd.hg);

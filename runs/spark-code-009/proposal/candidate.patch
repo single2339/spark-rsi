@@ -1,0 +1,52 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -61,6 +61,7 @@
+     decode_prep: cuda.Function, // <__nv_bfloat16>
+     mma: [3]?cuda.Function = @splat(null), // grouped_mma_kernel<CB, LO, HI, FOLD true, KB 4> by range()
+     rows: [3]?cuda.Function = @splat(null), // grouped_rows_kernel<CB, 8, 4, 1, LO, HI, 2, FOLD false> by range()
++    rows_fold: [3]?cuda.Function = @splat(null), // grouped_rows_kernel<CB, 8, 4, 1, LO, HI, 2, FOLD true> by range()
+     cp: [3][2]?cuda.Function = @splat(@splat(null)), // grouped_cp_kernel<CB, 8, 4, 3, LO, HI, EPI> by range(), EPI - 1
+ 
+     /// experts.cu's cubin and the codebook's (experts_cb<codebook>.cu); kernels by name (the anonymous namespace's
+@@ -103,8 +104,12 @@
+                 var t: [8]i64 = undefined;
+                 if (!templateArgs(name[at + "19grouped_rows_kernel".len ..], &t)) continue;
+                 // <CB, NT, W, PF, LO, HI, G, FOLD>
+-                if (t[0] != codebook or t[1] != 8 or t[2] != 4 or t[3] != 1 or t[6] != 2 or t[7] != 0) continue;
+-                k.rows[range(@intCast(t[4]), @intCast(t[5]))] = try fnByName(cb, name);
++                if (t[0] != codebook or t[1] != 8 or t[2] != 4 or t[3] != 1 or t[6] != 2) continue;
++                if (t[7] == 0) {
++                    k.rows[range(@intCast(t[4]), @intCast(t[5]))] = try fnByName(cb, name);
++                } else if (t[7] == 1) {
++                    k.rows_fold[range(@intCast(t[4]), @intCast(t[5]))] = try fnByName(cb, name);
++                }
+             } else if (std.mem.indexOf(u8, name, "17grouped_cp_kernelI")) |at| {
+                 var t: [7]i64 = undefined;
+                 if (!templateArgs(name[at + "17grouped_cp_kernel".len ..], &t)) continue;
+@@ -281,12 +286,20 @@
+     for ([_]usize{ d, slots, e }) |v| i32a(&a, v);
+     try launch(k.rot_in, s, .{ p, d / 128, 2 }, 32, &a);
+ 
+-    // gate and up: grid (1, N / 64, pairs x 2 matrices), the K splits summed in the program (FOLD)
+-    a = .{};
+-    for ([_]u64{ sc.xg, sc.xu, ex.gate_ptr, ex.up_ptr, ex.gate_k2, ex.up_k2, sc.ids, sc.count, sc.members, sc.z }) |v| a.add(v);
+-    for ([_]usize{ d, i, p, cgu[2], cgu[1], maxm, slots, n_gu }) |v| i32a(&a, v);
+-    a.add(sc.work_gu);
+-    if (n_gu > 0) try launch(mma, s, .{ 1, i / mma_cols, n_gu * 2 }, 256, &a);
++    // gate and up: folded grouped_rows when available for this shape, else the MMA path
++    const fold_gu = if (d == 5120 and i == 1152 and cgu[2] == 4) k.rows_fold[range(ex.k2_gu[0], ex.k2_gu[1])] else null;
++    a = .{};
++    if (fold_gu) |fg| {
++        for ([_]u64{ sc.xg, sc.xu, ex.gate_ptr, ex.up_ptr, ex.gate_k2, ex.up_k2, sc.ids, sc.count, sc.members, sc.z }) |v| a.add(v);
++        for ([_]usize{ d, i, p, cgu[2], maxm, slots, n_d }) |v| i32a(&a, v);
++        a.add(sc.work_d);
++        if (n_d > 0) try launch(fg, s, .{ 1, i / 128, 2 * n_d }, 128, &a);
++    } else {
++        for ([_]u64{ sc.xg, sc.xu, ex.gate_ptr, ex.up_ptr, ex.gate_k2, ex.up_k2, sc.ids, sc.count, sc.members, sc.z }) |v| a.add(v);
++        for ([_]usize{ d, i, p, cgu[2], cgu[1], maxm, slots, n_gu }) |v| i32a(&a, v);
++        a.add(sc.work_gu);
++        if (n_gu > 0) try launch(mma, s, .{ 1, i / mma_cols, n_gu * 2 }, 256, &a);
++    }
+ 
+     a = .{};
+     for ([_]u64{ sc.z, pick, ex.svh_g, ex.svh_u, ex.suh_d, sc.xd }) |v| a.add(v);

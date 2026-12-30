@@ -1,0 +1,71 @@
+{
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1,
+    "build": "original"
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "build": "candidate"
+  },
+  "workload": "fixed final audit",
+  "repeats": 4,
+  "tasks": [
+    {
+      "id": "t6-odd",
+      "prompt": "Give just the odd integers from 115 through 143 in ascending order, separated by commas.",
+      "expected": [
+        115,
+        117,
+        119,
+        121,
+        123,
+        125,
+        127,
+        129,
+        131,
+        133,
+        135,
+        137,
+        139,
+        141,
+        143
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t6-time",
+      "prompt": "The microscope log gives integration times of 97 ms, 12 ms, 36 ms, and 71 ms. List only the four numerical values from shortest to longest, comma separated.",
+      "expected": [
+        12,
+        36,
+        71,
+        97
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t6-clone",
+      "prompt": "The three clone identifiers were D9-K, R2-Q, and P4-S. Output just the second identifier.",
+      "expected": "R2-Q",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t6-table",
+      "prompt": "Six replicate measurements in collection order: 31, 46, 59, 27, 42, 63. Return only the first, third and fifth measurements in that order, separated by commas.",
+      "expected": [
+        31,
+        59,
+        42
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    }
+  ]
+}

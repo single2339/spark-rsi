@@ -1,0 +1,26 @@
+--- a/zig/src/core/lanes/windows.zig
++++ b/zig/src/core/lanes/windows.zig
+@@ -77,12 +77,15 @@
+             if (p.count() > 0) p.kind = .head;
+         }
+     }
++
++    std.debug.print("span_plan prompt={d} emitted={d} kind={s} held={d} copied={d} tree={d} lanes={d} gate={d}\n", .{s.prompt_len, s.emitted().len, @tagName(p.kind), p.held, p.tokens.len, @intFromBool(p.parents != null), @intFromBool(p.lanes != null), @intFromBool(s.gate != null)});
+     if (p.kind == .head and p.held > 0 and p.parents == null and p.lanes == null and s.gate == null) {
+         if (e.backend.vtable.extend_draft) |extend| {
+             var candidate: [12]u32 = undefined;
+             const cap: usize = @intCast(@max(0, @min(@as(i64, candidate.len), s.draftRoom() - 1, @as(i64, e.cfg.batch_rows) - 1)));
+             if (cap > p.held) {
+                 const n = extend(e.backend.ptr, s, p.held, candidate[0..cap]);
++                std.debug.print("span_search prompt={d} emitted={d} native={d} result={d} cap={d}\n", .{s.prompt_len,s.emitted().len,p.held,n,cap});
+                 if (n > p.held and n <= cap) {
+                     p.kind = .copy;
+                     p.held = 0;
+@@ -189,6 +192,7 @@
+     }
+     const counts = try alloc.allocate(a, fixed, probs, &e.cfg.shared_costs, e.rule.overheadMs(plans.len), @max(plans.len, e.cfg.batch_rows));
+     for (plans, probs, counts) |*p, chances, c| {
++        std.debug.print("span_allocation prompt={d} emitted={d} kind={s} proposed={d} granted={d}\n", .{p.stream.prompt_len,p.stream.emitted().len,@tagName(p.kind),p.count(),c});
+         if (p.kind == .head) p.stream.granted = c;
+         if (chances.len == 0 or c == chances.len) continue;
+         if (c == 0) {

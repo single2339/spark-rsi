@@ -1,0 +1,12 @@
+{
+  "hypothesis": "Final-layer grouped MoE computes all n rows, but head() only consumes row n-1 per input. We can shrink the final-layer expert batch to one initialized row per request by gathering the last row of each input into a compact FP32 buffer, running experts.prompt() on that, and offsetting head_view to read the gathered row.",
+  "compact_when": "li == c.layers - 1 and rows >= exl3_experts.exact_rows",
+  "row_indices": "For each input j with n_j rows, source row = (sum_{k<j} n_k) + n_j - 1 in the concatenated routed layout.",
+  "pad_strategy": "If compact count < 64, pad by repeating the last gathered initialized row up to 64; discard padded outputs. If count >= 64, no padding.",
+  "keep_full": "All non-final layers unchanged. Final layer: attention, KV, DSpark taps, and gather still run on all n rows; only expert prompt() input/output is compacted.",
+  "gather_layout": "Allocate compact_x[64][hidden], compact_pick[64][slots], compact_wts[64][slots], compact_out[64][hidden] in FP32. For each request copy one row: compact_x[r] = ch.x[src*hidden], etc. Run promptBatch with rows=64 (or count if >=64). Copy compact_out[r] back to ch.pm[src*hidden].",
+  "head_view": "head() already reads last_h = ch.h + (n-1)*hc*hidden*2 and last_pre similarly; no change needed. The compacted expert output is written back to the original last-row offset in ch.pm, so head_view remains offset by (n-1).",
+  "equations": "src_j = prefix_j + n_j - 1; prefix_{j+1} = prefix_j + n_j. compact[r] = routed[src_j]. out[src_j] = compact_out[r]. pad rows r >= count use src_{count-1}.",
+  "small_groups": "If total rows < exact_rows, existing per-state applyMoe path already handles small groups; no compaction needed.",
+  "mixed_groups": "Mixed n_j handled by prefix sum; each request contributes exactly one row regardless of n_j."
+}

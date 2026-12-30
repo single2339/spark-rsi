@@ -1,0 +1,4 @@
+{
+  "hypothesis": "The bounded-draft stop callback should mirror the earlier compiler-tested callback's gating (gate, forced tokens, nonzero temperature) but return requested instead of null on unsupported/missing paths, and must validate requested<=l.nheld before slicing l.held[0..requested], returning @intCast(i+1) at the first EOS and requested otherwise.",
+  "body": "const self = of(ptr);\nconst l = self.streams.getPtr(s) orelse return requested;\nif (s.gate != null) return requested;\nif (s.force.items.len != 0) return requested;\nif (s.sampling) |samp| {\n    if (samp.temperature != 0) return requested;\n}\nif (requested > l.nheld) return requested;\nconst held = l.held[0..requested];\nfor (held, 0..) |tok, i| {\n    if (s.isEos(tok)) return @intCast(i + 1);\n}\nreturn requested;"
+}

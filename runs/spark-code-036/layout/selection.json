@@ -1,0 +1,29 @@
+{
+  "train": {
+    "head": {
+      "rebuilt_over_installed": 1.0353938059599896,
+      "blocked_over_rebuilt": 0.9952529046189383,
+      "differing_words": 0
+    },
+    "worker": {
+      "rebuilt_over_installed": 1.039769802389903,
+      "blocked_over_rebuilt": 1.0264201653272618,
+      "differing_words": 0
+    }
+  },
+  "transfer": {
+    "head": {
+      "rebuilt_over_installed": 1.0426640056340253,
+      "blocked_over_rebuilt": 0.9825085902984617,
+      "differing_words": 0
+    },
+    "worker": {
+      "rebuilt_over_installed": 1.034281673981921,
+      "blocked_over_rebuilt": 1.005101742860824,
+      "differing_words": 0
+    }
+  },
+  "choice": "rebuilt_stock",
+  "selection_basis": "Training alone: same packed weights, both ranks faster than installed. Blocked weights fail to improve over the compiler control on both ranks. Transfer is reported separately and cannot override selection.",
+  "bytes_per_rank_if_all_backing_weights_are_duplicated": 65383464960
+}

@@ -1,0 +1,59 @@
+{
+  "eligible": false,
+  "reason": "Frozen candidate after preceding gate failure",
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "arms": {
+    "parent": {
+      "head": "0d4aa3d34bb5e49e64dfa377be04f81623d34a492d1621dda795d24a8dc25a20",
+      "worker": "05ddc7235e27749870cb4300f52dbda8eef799e008586dd9de51fa56fd056a8c"
+    },
+    "candidate": {
+      "head": "a4d6b40fb4c5391f818d6823f18e6c82737cbfbce2b60fd02adbdbbf1097ac79",
+      "worker": "38735e4f74d4cef252b86433cfde2436eee5311b86ba196832a406af32640729"
+    }
+  },
+  "tasks": [
+    {
+      "id": "r36-glass",
+      "prompt": "A reference vial is clear. The field vial is green. Which colour is the field vial? Return only the lowercase colour word.",
+      "expected": "green",
+      "max_tokens": 128,
+      "check": "exact"
+    },
+    {
+      "id": "r36-pairs",
+      "prompt": "A tray has samples P, Q, R with masses 26, 35, 29 g. Return only a JSON array of their labels from greatest mass to least.",
+      "expected": [
+        "Q",
+        "R",
+        "P"
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    },
+    {
+      "id": "r36-instruction",
+      "prompt": "The written steps are: Weigh the paper. Fold the paper. Store the paper. Copy the second step exactly, including its final period.",
+      "expected": "Fold the paper.",
+      "max_tokens": 128,
+      "check": "exact"
+    },
+    {
+      "id": "r36-loss",
+      "prompt": "Three trials started with 28, 36, and 42 g. Their final masses were 24, 29 and 33 g, respectively. Return only a JSON array of the mass losses in order.",
+      "expected": [
+        4,
+        7,
+        9
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    }
+  ],
+  "repeats": 4
+}

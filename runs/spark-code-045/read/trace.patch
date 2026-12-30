@@ -1,0 +1,755 @@
+--- a/zig/src/core/lane_host.zig
++++ b/zig/src/core/lane_host.zig
+@@ -322,6 +322,60 @@
+ 
+     /// Prefills the next queued request into a free lane; false when none waits or no lane is free.
+     fn admitOne(h: *LaneHost) bool {
++        const batch = h.core.backend.vtable.prefill_group orelse return h.admitNext(null);
++        // Coalesce a small burst of short text jobs before admitting, when idle.
++        h.lock();
++        const should_wait = !h.closing and h.cancels.items.len == 0 and
++            h.admitted.items.len == 0 and h.info_.lanes >= 2 and
++            h.queued.items.len >= 1 and h.queued.items.len < 4 and
++            h.queued.items[0].request.images.len == 0 and
++            h.queued.items[0].request.prompt.len >= 1 and
++            h.queued.items[0].request.prompt.len <= 512;
++        if (should_wait) {
++            h.unlock();
++            std.Io.sleep(h.io, .fromMilliseconds(4), .awake) catch {};
++            h.takeCancels();
++            h.lock();
++        }
++        var count: usize = 0;
++        var rows: usize = 0;
++        for (h.queued.items) |job| {
++            const r = job.request;
++            if (count == 4 or count + h.admitted.items.len >= h.info_.lanes or
++                r.images.len != 0 or r.prompt.len == 0 or r.prompt.len > 512 - rows) break;
++            count += 1;
++            rows += r.prompt.len;
++        }
++        h.unlock();
++        if (count < 2 or rows < 64) return h.admitNext(null);
++        var jobs: [4]*Job = undefined;
++        var streams: [4]*lanes.Stream = undefined;
++        var used: usize = 0;
++        var progress = false;
++        while (used < count) {
++            var ready: ?*Job = null;
++            if (!h.admitNext(&ready)) break;
++            progress = true;
++            const job = ready orelse break;
++            jobs[used] = job;
++            streams[used] = &job.stream;
++            used += 1;
++            // A cache lookup's saved entry is consumed before looking up another.
++            if (job.entry != null) break;
++        }
++        if (used == 0) return progress;
++        if (used >= 2) batch(h.core.backend.ptr, streams[0..used]) catch |err| {
++            for (jobs[0..used]) |job| _ = h.drop(job, h.words(err));
++            return true;
++        };
++        var again = true;
++        for (jobs[0..used]) |job| {
++            if (!h.startJob(job)) again = false;
++        }
++        return again;
++    }
++
++    fn admitNext(h: *LaneHost, staged: ?*?*Job) bool {
+         h.lock();
+         if (h.queued.items.len == 0 or h.admitted.items.len >= h.info_.lanes) {
+             h.unlock();
+@@ -392,6 +446,16 @@
+         job.started = true;
+         const began = std.Io.Clock.awake.now(h.io).toNanoseconds();
+         job.began = began;
++        if (staged) |next| {
++            next.* = job;
++            return true;
++        }
++        return h.startJob(job);
++    }
++
++    fn startJob(h: *LaneHost, job: *Job) bool {
++        const r = job.request;
++        const began = job.began;
+         if (h.loneFits(job)) return h.runLone(job, began);
+         if (h.interleave_ns > 0 and r.images.len == 0) job.stream.between = .{ .ptr = h, .wanted = betweenWanted, .run = between };
+         h.filling = job;
+--- a/zig/src/core/lanes/backend.zig
++++ b/zig/src/core/lanes/backend.zig
+@@ -49,6 +49,7 @@
+     pub const VTable = struct {
+         /// Prefill the stream's prompt into its caches (and its draft head's).
+         prefill: *const fn (ptr: *anyopaque, s: *Stream) anyerror!void,
++        prefill_group: ?*const fn (ptr: *anyopaque, streams: []const *Stream) anyerror!void = null,
+         /// Draw the first token from the prompt's last row at `position`; a handle to it.
+         first: *const fn (ptr: *anyopaque, s: *Stream, position: u64) anyerror!u64,
+         /// Feed one token and queue the draw of the next at `position` (a one-token round); a handle to it.
+--- a/zig/src/families/dsv41/draft.zig
++++ b/zig/src/families/dsv41/draft.zig
+@@ -683,7 +683,19 @@
+         const ne: usize = lay.experts.count - 1;
+         var kc: usize = 0;
+         if (R <= tri.decode_rows) {
+-            kc = try tri_norm.rowmmGate(e.t, dr.x, c.hidden, lay.gate_w, dr.gl, R, c.hidden, ne);
++            if (dr.n == 8 and ne == 128 and R != 5 and R != 10 and R != 15 and R >= 5) {
++                // The installed drafter has 5- and 10-row routing projections.
++                var done: usize = 0;
++                while (done < R) {
++                    const tile: usize = if (R - done >= 10) 10 else 5;
++                    const start = @min(done, R - tile);
++                    kc = try tri_norm.rowmmGate(e.t, dr.x + start * c.hidden * 2, c.hidden,
++                        lay.gate_w, dr.gl + start * (c.hidden / 256) * ne * 4, tile, c.hidden, ne);
++                    done = start + tile;
++                }
++            } else {
++                kc = try tri_norm.rowmmGate(e.t, dr.x, c.hidden, lay.gate_w, dr.gl, R, c.hidden, ne);
++            }
+         } else {
+             // x.float() @ gate_w.float().t() through cuBLAS, then the plain routing
+             try e.ops.toF32(e.s, dr.x, dr.xf, R * c.hidden);
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -186,6 +186,45 @@
+     a.add(@as(c_int, @intCast(v)));
+ }
+ 
++pub const RoutedRows = struct { x: u64, pick: u64, wts: u64, out: u64, rows: usize };
++
++/// Experimental: pack independent routed row groups into ws, run prompt once, scatter fp32 outputs back.
++/// Caller guarantees disjoint allocated buffers; ws.rows is capacity; groups have contiguous unpadded
++/// bf16[R,D], int32[R,slots], f32[R,slots], distinct f32[R,D] output.
++pub fn promptBatch(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, ws: RoutedRows, groups: []const RoutedRows, limit: f32) !void {
++    if (groups.len == 0) return error.NoGroups;
++    const d: usize = ex.dims;
++    const slots = sc.slots;
++    var total: usize = 0;
++    for (groups) |g| {
++        if (g.rows == 0) return error.NoGroups;
++        if (g.rows > @min(ws.rows, sc.rows) - total) return error.NotAPromptChunk;
++        total += g.rows;
++    }
++    if (total > ws.rows or total > sc.rows or total < exact_rows) return error.NotAPromptChunk;
++    const xb = d * @sizeOf(u16);
++    const pb = slots * @sizeOf(i32);
++    const wb = slots * @sizeOf(f32);
++    const ob = d * @sizeOf(f32);
++    var off: usize = 0;
++    for (groups) |g| {
++        const dst_x = ws.x + off * xb;
++        const dst_p = ws.pick + off * pb;
++        const dst_w = ws.wts + off * wb;
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_x, g.x, g.rows * xb, s.handle), "pack rows");
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_p, g.pick, g.rows * pb, s.handle), "pack rows");
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_w, g.wts, g.rows * wb, s.handle), "pack rows");
++        off += g.rows;
++    }
++    try prompt(k, s, ex, sc, ws.x, d, ws.pick, ws.wts, ws.out, total, limit);
++    off = 0;
++    for (groups) |g| {
++        const src = ws.out + off * ob;
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
++        off += g.rows;
++    }
++}
++
+ /// routed(x, pick, wts, ex, s, out, R, limit, ACT_F32) on a prompt chunk (R >= 64): out fp32 [R, D] = each row's slots'
+ /// expert outputs weighted by wts, summed in slot order. x bf16 [R, D] (row stride x_stride elements), pick int32 and
+ /// wts fp32 [R, slots] contiguous; every pick an expert id (the shared expert is the last).
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -29,7 +29,7 @@
+ const max_rows = round.max_rows;
+ 
+ /// A window of the pending row and the drafter's block: the widest one the gates checked row for row.
+-pub const window_rows = 6;
++pub const window_rows = 9;
+ 
+ /// The image rows a fill_images frame carries at most.
+ pub const image_piece = 32 << 10;
+@@ -38,7 +38,7 @@
+ pub var logits_sha = false;
+ 
+ /// The primitives rank 0 sends rank 1 (each frame: kind u8, step u64, its fields little-endian).
+-pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9 };
++pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9, fill_group = 10, fill_group_head = 11 };
+ 
+ /// A frame being written.
+ pub const Wire = struct {
+@@ -267,6 +267,7 @@
+     slot: usize,
+     base: usize,
+     end: usize,
++    prefetched: bool = false,
+     first: u64 = 0, // the prompt's draw (a handle)
+     held: [draft.max_block]u32 = undefined,
+     confs: [draft.max_block]f32 = undefined,
+@@ -310,6 +311,7 @@
+     vision: ?*@import("vision.zig").Vision = null, // rank 0's tower (a vision checkpoint served with its kit's vision/)
+     step: u64 = 0,
+     wire: Wire = .{},
++    staging: bool = false,
+     streams: std.AutoHashMapUnmanaged(*const lanes.Stream, Lane) = .empty,
+     wc: [window_rows]lanes.config.Cost = undefined, // the window costs (init)
+     sc: [max_rows]lanes.config.Cost = undefined, // the shared forwards' costs (init)
+@@ -348,6 +350,7 @@
+     pub fn backend(self: *Lanes) be.Backend {
+         return .{ .ptr = self, .vtable = &.{
+             .prefill = prefillFn,
++            .prefill_group = prefillGroupFn,
+             .first = firstFn,
+             .queue = queueFn,
+             .read = readFn,
+@@ -363,14 +366,15 @@
+     /// windows in one forward of at most 16 rows (four streams), the drafter's chances, the served lane's round ms.
+     pub fn facts(self: *const Lanes) lanes.Model {
+         const drafting = self.m.drafting();
++        const width: usize = if (self.m.dr) |dr| (if (dr.n == 8) window_rows else 6) else 6;
+         return .{
+-            .exact_width = window_rows,
++            .exact_width = @intCast(width),
+             .gpu_tokens = false,
+             .mtp = drafting,
+             .speculate = drafting,
+             .speculate_early = false,
+             .drafts = if (self.m.dr) |dr| @intCast(dr.n) else 1,
+-            .window_costs = self.wc[0..],
++            .window_costs = self.wc[0..width],
+             .mtp_step_ms = draft.draft_ms,
+             .streams_exact = true,
+             .hidden_rows = true,
+@@ -428,6 +432,67 @@
+         };
+     }
+ 
++    fn prefillGroupFn(ptr: *anyopaque, streams: []const *lanes.Stream) anyerror!void {
++        try of(ptr).prefillGroup(streams);
++    }
++
++    pub fn prefillGroup(self: *Lanes, streams: []const *lanes.Stream) !void {
++        const m = self.m;
++        if (streams.len < 2 or streams.len > max_streams or m.world != 2 or m.eng.two != null) return;
++        var total: usize = 0;
++        for (streams) |s| {
++            const n = s.prompt().len;
++            if (s.images.len != 0 or s.reuse.saved != null or n == 0 or n > 512 - total) return;
++            total += n;
++        }
++        if (total < 64) return;
++        var inputs: [max_streams]Model.FillInput = undefined;
++        var staged: usize = 0;
++        errdefer for (streams[0..staged]) |stream| releaseFn(self, stream);
++        self.staging = true;
++        defer self.staging = false;
++        for (streams, 0..) |s, j| {
++            prefillFnImpl(self, s) catch |err| {
++                if (err == error.ContextFull or err == error.NoFreeSlot) {
++                    for (streams[0..staged]) |stream| releaseFn(self, stream);
++                    return;
++                }
++                return err;
++            };
++            staged += 1;
++            const lane = self.streams.get(s).?;
++            inputs[j] = .{ .slot = lane.slot, .base = lane.base, .seq = self.seqs[lane.slot].items };
++        }
++        var grouped_head = streams.len <= 4 and m.eng.c.hidden == 5120;
++        for (streams) |s| if (s.sampling) |sm| {
++            if (!(sm.temperature <= 0)) grouped_head = false;
++        };
++        if (try self.begin(if (grouped_head) .fill_group_head else .fill_group)) {
++            try self.wire.int(self.gpa, u32, @intCast(streams.len));
++            for (inputs[0..streams.len]) |input| {
++                try self.wire.int(self.gpa, u32, @intCast(input.slot));
++                try self.wire.int(self.gpa, u64, input.base);
++            }
++            try self.flush();
++        }
++        var first_ids: [max_streams]u32 = undefined;
++        if (grouped_head) {
++            try m.fillGroup(inputs[0..streams.len], null, true, first_ids[0..streams.len]);
++        } else {
++            const vocab = m.vocab;
++            const logits = try self.gpa.alloc(f32, vocab * streams.len);
++            defer self.gpa.free(logits);
++            try m.fillGroup(inputs[0..streams.len], logits, false, null);
++            for (streams, 0..) |s, j|
++                first_ids[j] = try draw(logits[j * vocab ..][0..vocab], s.prompt().len, s.sampling);
++        }
++        for (streams, 0..) |s, j| {
++            const lane = self.streams.getPtr(s).?;
++            lane.first = self.take(first_ids[j]);
++            lane.prefetched = true;
++        }
++    }
++
+     fn prefillFnImpl(ptr: *anyopaque, s: *lanes.Stream) anyerror!void {
+         const self = of(ptr);
+         const m = self.m;
+@@ -436,6 +501,10 @@
+         defer if (self.prof) |*p| {
+             p.prefill += m.now() - t0;
+             p.prefills += 1;
++        };
++        if (self.streams.getPtr(s)) |lane| if (lane.prefetched) {
++            lane.prefetched = false;
++            return;
+         };
+         const ids = s.prompt();
+         const len = ids.len;
+@@ -548,6 +617,7 @@
+             }
+             try m.setImages(spans.items, rows.items);
+         }
++        if (self.staging) return;
+         const replay = len -| m.cfg.window;
+         var start: usize = 0;
+         if (kept) |sn| {
+@@ -981,6 +1051,8 @@
+             7 => .snap_drop,
+             8 => .fill_images,
+             9 => .done,
++            10 => .fill_group,
++            11 => .fill_group_head,
+             else => return error.BadFrame,
+         };
+         if (try r.int(u64) != step) return error.OutOfStep;
+@@ -999,6 +1071,17 @@
+                 try r.ids(gpa, &seqs[slot]);
+                 m.fillBegin(slot, @intCast(base)) catch |err| refused(err);
+                 m.fill_seq = seqs[slot].items;
++            },
++            .fill_group, .fill_group_head => {
++                const count = try r.int(u32);
++                if (count < 2 or count > max_streams) return error.BadFrame;
++                var inputs: [max_streams]Model.FillInput = undefined;
++                for (inputs[0..count]) |*input| {
++                    const id = try r.int(u32);
++                    if (id >= max_streams) return error.BadSlot;
++                    input.* = .{ .slot = id, .base = @intCast(try r.int(u64)), .seq = seqs[id].items };
++                }
++                try m.fillGroup(inputs[0..count], null, kind == .fill_group_head, null);
+             },
+             .fill_chunk => {
+                 const start: usize = @intCast(try r.int(u64));
+--- a/zig/src/families/dsv41/lanes_main.zig
++++ b/zig/src/families/dsv41/lanes_main.zig
+@@ -200,7 +200,9 @@
+     const started = std.Io.Timestamp.now(io, .awake);
+     while (finished < reqs.len) {
+         // admit while a lane is free (the host's admission: one prompt pass at a time, before the rounds)
+-        while (admitted < reqs.len and core.activeCount() < par) {
++        const first = admitted;
++        var batch: [dsv41.model.max_streams]*lanes.Stream = undefined;
++        while (admitted < reqs.len and core.activeCount() + admitted - first < par) {
+             const r = &reqs[admitted];
+             const j = &jobs[admitted];
+             j.* = .{ .req = r, .index = admitted, .proposer = try lanes.SuffixLookup.init(gpa, .{ .min_match = 4 }), .stream = undefined, .began = std.Io.Timestamp.now(io, .awake) };
+@@ -214,7 +216,12 @@
+                 .drafts = !serial,
+                 .proposer = j.proposer.proposer(),
+             });
++            batch[admitted - first] = &j.stream;
+             admitted += 1;
++        }
++        try ln.prefillGroup(batch[0 .. admitted - first]);
++        for (jobs[first..admitted]) |*j| {
++            const r = j.req;
+             core.addStream(&j.stream) catch |err| {
+                 try w.print("{{\"rank\": 0, \"request\": {d}, \"name\": \"{s}\", \"error\": \"{s}\"}}\n", .{ j.index, r.name, @errorName(err) });
+                 try w.flush();
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -63,6 +63,90 @@
+     round_ms: ?[]const f64 = null, // the lane core's round costs by rows (TF_DS_ROUND_MS; null: the served ROUND_MS)
+     vision_bias: ?[]const u8 = null, // gate_bias_vl.safetensors (null: the kit's vision/): the image-span routing bias
+ };
++
++const scan_masks = [1][40][2][49]u8{.{.{.{113,149,34,48,93,53,175,245,127,32,240,193,71,55,237,214,155,97,1,155,196,112,181,95,230,218,187,135,224,125,238,127,251,179,61,231,110,235,223,197,164,221,55,42,127,90,11,12,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{48,69,241,201,64,232,7,65,57,67,231,234,124,25,191,177,47,35,157,233,190,193,14,231,197,193,160,127,110,252,54,248,71,202,135,19,64,159,120,36,86,110,187,46,248,212,159,109,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{224,142,89,7,18,199,112,1,128,166,184,10,175,80,228,81,46,243,181,64,65,214,34,193,14,36,92,247,245,31,195,87,49,234,192,4,255,143,147,52,88,181,22,19,38,114,0,208,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{166,252,169,26,228,8,237,229,140,212,203,28,32,205,134,79,29,163,192,138,66,148,84,135,184,231,0,119,83,126,97,84,34,78,38,74,189,142,11,80,21,247,151,48,195,167,233,39,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{40,19,79,106,88,17,92,236,0,131,132,50,18,74,17,222,137,52,23,102,162,67,140,1,217,22,15,137,18,29,66,237,22,148,193,66,115,139,140,177,205,140,215,84,72,163,153,229,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{162,6,8,149,55,85,248,6,56,130,143,198,22,42,34,128,195,18,224,193,55,16,3,73,78,121,0,43,150,168,130,61,141,8,0,145,108,196,117,141,12,27,14,78,145,105,9,136,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{130,209,18,196,0,16,5,168,2,49,2,0,153,195,11,13,98,144,36,128,4,18,20,68,17,93,150,16,91,48,88,88,12,44,15,29,144,22,9,230,77,34,140,100,224,131,13,7,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{193,156,40,98,137,8,8,68,138,105,119,4,101,56,86,18,9,122,235,59,131,14,36,8,48,131,160,133,67,150,233,4,112,12,11,142,96,3,166,11,10,27,8,83,118,2,32,12,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{225,195,81,225,64,101,84,26,224,194,18,16,225,211,195,214,67,14,232,85,32,10,210,210,3,160,170,149,4,38,70,67,4,68,56,36,227,90,71,245,182,28,181,216,105,4,99,36,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{12,38,232,69,42,138,108,151,180,130,131,44,32,114,136,194,160,7,36,78,202,12,140,176,42,9,2,159,33,29,20,27,135,85,65,221,66,110,84,57,29,138,42,112,48,188,120,51,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{2,131,100,109,153,178,6,37,56,12,51,32,116,193,6,128,241,211,129,45,86,64,1,68,32,70,72,5,106,186,132,104,7,36,2,16,144,3,100,65,78,4,241,4,3,20,64,4,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{48,102,50,201,19,73,209,64,240,131,134,75,125,34,180,20,4,44,89,0,118,145,76,128,136,134,63,4,221,18,163,64,72,70,226,136,135,176,81,4,136,131,146,241,176,176,10,35,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{21,1,188,6,11,1,133,204,133,0,232,4,33,199,64,86,113,18,200,198,142,8,129,84,145,68,142,138,42,69,6,2,176,201,129,161,144,88,19,115,123,25,89,32,136,81,71,209,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{41,109,168,133,46,150,73,41,6,172,128,239,72,49,6,186,98,83,73,101,65,250,66,128,110,186,28,42,140,60,156,49,108,130,5,176,162,134,47,32,124,40,82,135,156,14,208,58,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{170,92,153,80,16,25,233,108,129,112,0,13,133,69,40,208,93,13,2,32,244,150,0,8,137,8,102,99,128,237,66,87,67,32,68,138,218,65,147,165,9,128,130,0,137,26,161,177,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{207,153,60,138,225,116,46,17,88,144,248,159,213,36,201,91,38,39,119,52,177,154,29,227,110,103,185,189,164,146,108,82,124,205,157,136,235,238,112,254,102,113,40,147,137,13,47,37,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{31,10,8,24,200,7,144,17,0,97,97,30,73,152,86,48,0,98,64,33,203,52,135,2,77,221,21,0,112,99,160,5,203,59,145,22,2,8,42,132,104,83,144,40,45,22,165,101,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{8,11,78,72,128,193,138,74,255,116,68,97,4,114,98,1,192,176,212,71,35,16,14,130,44,160,16,82,102,240,33,96,32,74,15,48,140,128,222,1,184,211,82,202,202,44,141,12,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{0,20,38,16,192,184,68,81,32,6,72,72,57,4,144,4,18,156,24,65,136,4,178,92,0,44,0,57,133,193,8,134,44,138,11,16,114,144,4,129,139,0,129,80,157,0,130,0,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{60,214,27,88,124,197,120,171,59,92,85,83,236,102,77,155,7,150,154,126,117,203,221,124,189,177,7,16,250,252,72,240,221,119,147,29,168,142,181,215,180,39,27,247,10,173,142,97,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{29,49,33,120,115,193,25,32,35,137,201,2,161,66,51,80,34,150,17,50,152,4,147,231,133,71,131,89,210,224,66,50,109,218,212,212,84,49,141,2,130,204,94,137,47,172,49,31,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{66,15,224,118,248,195,149,61,33,40,92,25,160,219,59,118,78,225,2,88,83,128,11,10,8,116,105,136,251,132,9,108,224,69,77,109,113,82,53,11,177,72,57,36,171,154,17,139,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{34,32,205,20,1,228,196,34,45,204,71,190,35,150,170,74,108,111,150,112,153,83,14,24,40,11,185,78,81,2,83,10,136,38,100,77,67,131,0,122,133,140,96,179,137,46,57,197,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{148,238,91,11,27,104,244,135,45,210,241,21,147,163,189,191,26,240,88,37,191,52,57,185,75,32,54,84,186,160,12,15,54,183,184,248,36,248,9,125,5,154,108,99,76,55,1,5,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{109,143,216,91,159,176,33,155,132,199,72,74,149,164,79,179,48,155,94,84,178,74,124,66,72,26,242,1,234,24,154,22,18,1,111,114,32,88,30,0,195,90,59,156,2,44,0,5,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{27,64,55,160,150,8,194,108,160,22,30,68,130,68,12,35,100,85,79,212,4,17,40,8,2,128,13,80,212,193,220,41,194,7,74,35,52,57,34,73,65,6,2,17,144,150,120,98,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{9,218,27,67,168,123,77,144,239,188,100,176,162,12,242,206,195,24,149,57,45,212,193,244,80,199,205,194,139,138,117,110,3,109,179,42,80,103,32,35,185,133,36,184,104,6,21,154,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{191,88,213,169,2,131,235,97,17,105,5,185,136,42,0,86,144,31,41,71,174,101,220,190,203,175,63,219,7,153,255,231,160,222,229,251,42,2,222,111,91,65,144,221,39,187,206,191,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{136,83,68,6,64,72,61,17,44,86,104,18,166,225,141,41,196,165,75,71,96,148,82,4,40,224,8,112,69,71,93,83,11,192,27,128,223,19,65,24,65,133,115,130,49,151,15,236,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{66,192,20,185,24,110,35,20,214,57,224,149,66,67,196,97,122,108,34,127,11,53,110,185,115,252,180,117,168,156,8,45,154,52,98,200,104,3,91,167,57,4,120,53,211,176,32,88,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{205,52,152,240,56,68,149,225,208,67,16,230,153,156,148,180,173,69,38,214,160,33,87,82,202,188,31,64,135,159,11,237,41,123,80,65,193,243,220,99,193,50,24,128,11,241,36,29,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{53,201,11,167,242,124,29,66,221,137,216,216,140,186,64,176,160,139,173,110,142,96,97,199,43,94,45,78,198,172,40,162,32,56,125,191,103,207,13,238,192,56,86,179,158,6,132,2,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{37,185,9,181,57,226,19,76,235,132,40,23,240,92,138,160,240,16,35,5,200,118,146,163,4,225,65,48,18,204,143,187,53,249,228,189,79,224,74,61,10,184,57,143,75,168,51,223,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{231,87,236,86,36,80,205,185,169,168,53,145,229,135,176,53,102,230,154,167,120,89,146,84,213,88,31,147,147,186,179,65,49,97,162,238,85,15,148,238,37,113,146,140,140,20,241,105,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{131,195,63,45,165,189,240,35,86,197,134,164,182,60,193,6,92,76,57,92,209,99,170,30,82,179,143,19,60,244,246,62,74,176,220,240,57,126,236,242,112,178,231,215,75,111,90,113,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{172,200,218,79,198,23,94,245,21,225,149,141,202,56,55,225,130,49,32,230,103,91,123,146,194,148,190,21,106,28,181,63,108,78,32,90,83,132,101,19,242,230,61,37,125,186,127,98,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{111,151,98,19,17,202,184,148,72,55,177,40,221,248,133,82,69,164,209,205,84,12,104,228,21,23,119,145,224,71,122,177,0,129,211,248,171,244,195,26,189,1,203,32,238,222,245,38,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{223,229,213,105,154,92,218,11,233,179,57,206,94,193,128,250,8,145,146,18,153,92,63,65,192,224,108,139,94,207,25,204,74,122,147,39,190,197,88,232,153,77,56,97,201,213,56,126,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{198,105,182,179,38,13,238,200,127,214,247,44,182,2,250,230,108,62,211,169,229,58,239,222,136,62,177,26,75,231,231,122,199,66,101,111,189,241,174,208,254,227,88,233,34,121,203,200,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},.{.{214,243,148,223,104,132,228,109,227,0,250,93,234,224,249,251,172,108,107,218,91,233,67,250,198,213,181,32,160,25,77,84,176,49,187,46,186,5,143,194,124,251,41,117,213,232,76,32,1},.{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}}}};
++const ScanSpan = extern struct { ptr:u64, words:u64 };
++fn addLinear(spans:*std.ArrayList(ScanSpan),gpa:std.mem.Allocator,l:weights.Linear) !void {
++    const bytes=@as(u64,l.k)*l.n*l.k2/16;
++    if (bytes==0 or (bytes|l.words)%16!=0) return error.BadScanSpan;
++    try spans.append(gpa,.{.ptr=l.words,.words=bytes/16});
++}
++fn scanBatch(m:*Model) !void {
++    const Image=struct { const aligned align(8)=@embedFile("read.cubin").*; };
++    const d=m.ctx.d;
++    const s=m.stream;
++    const gpa=m.gpa;
++    var module=try cuda.Module.load(d,&Image.aligned);
++    defer module.unload();
++    const read=try module.function("read_weights");
++    const fold=try module.function("fold_segments");
++    var scratch=try cuda.DeviceBuffer.alloc(d,1200*32*8*4);
++    defer scratch.free();
++    for (scan_masks,0..) |mask,case| {
++        for (0..1) |split| {
++            var spans:std.ArrayList(ScanSpan)=.empty;defer spans.deinit(gpa);
++            var lengths:[80]usize=undefined;
++            var experts:u64=0;
++            const waves=1+split;
++            for (0..waves) |wave| for (m.w.layers,0..) |lay,l| {
++                if (l>=40) return error.WrongModel;
++                const before=spans.items.len;
++                const ex=lay.experts;
++                for ([_]u64{ex.gate_ptr,ex.up_ptr,ex.down_ptr},[_]u64{ex.gate_k2,ex.up_k2,ex.down_k2},0..) |ptr,width,j| {
++                    var address:[385]u64=undefined;
++                    var bits:[385]u32=undefined;
++                    try d.check(d.api.cuMemcpyDtoH_v2(&address,ptr,385*8),"expert pointers");
++                    try d.check(d.api.cuMemcpyDtoH_v2(&bits,width,385*4),"expert widths");
++                    for (0..385) |id| {
++                        const bit=@as(u8,1)<<@intCast(id%8);
++                        const taken=if(split==0) mask[l][0][id/8]|mask[l][1][id/8] else mask[l][wave][id/8];
++                        if(taken & bit==0) continue;
++                        const elems=if(j==2) @as(u64,ex.down_k)*ex.down_n else @as(u64,ex.dims)*ex.width;
++                        const bytes=elems*bits[id]/16;
++                        if (bytes==0 or (bytes|address[id])%16!=0) return error.BadScanSpan;
++                        try spans.append(gpa,.{.ptr=address[id],.words=bytes/16});
++                        experts+=bytes;
++                    }
++                }
++                try addLinear(&spans,gpa,lay.wq_a);
++                try addLinear(&spans,gpa,lay.wq_b);
++                try addLinear(&spans,gpa,lay.wkv);
++                for (lay.wo_a[0..lay.groups]) |lv| try addLinear(&spans,gpa,lv);
++                try addLinear(&spans,gpa,lay.wo_b);
++                if(l==39) try addLinear(&spans,gpa,m.w.head);
++                lengths[wave*40+l]=spans.items.len-before;
++            };
++            var descriptors=try cuda.DeviceBuffer.alloc(d,spans.items.len*@sizeOf(ScanSpan));defer descriptors.free();
++            try d.check(d.api.cuMemcpyHtoD_v2(descriptors.ptr,spans.items.ptr,descriptors.len),"weight spans");
++            var digest=try cuda.DeviceBuffer.alloc(d,spans.items.len*4);defer digest.free();
++            const host=try gpa.alloc(u32,spans.items.len);defer gpa.free(host);
++            const expected=try gpa.alloc(u32,spans.items.len);defer gpa.free(expected);
++            var bytes:u64=0;for(spans.items) |seg| bytes+=seg.words*16;
++            var begin=try cuda.Event.init(d,true);defer begin.deinit();
++            var end=try cuda.Event.init(d,true);defer end.deinit();
++            for ([_]u32{32,16,32,32,16},0..) |tiles,rep| {
++                var off:usize=0;
++                try begin.record(s);
++                for(lengths[0..waves*40]) |n| {
++                    var a:cuda.Args=.{};
++                    a.add(descriptors.ptr+off*@sizeOf(ScanSpan));
++                    a.add(scratch.ptr);
++                    try cuda.launch.launch(read,.{.grid=.{.x=tiles,.y=@intCast(n)},.block=.{.x=256}},s,&a);
++                    var b:cuda.Args=.{};
++                    b.add(scratch.ptr);b.add(digest.ptr+off*4);b.add(@as(i32,@intCast(tiles*8)));
++                    try cuda.launch.launch(fold,.{.grid=.{.x=@intCast(n)},.block=.{.x=32}},s,&b);
++                    off+=n;
++                }
++                try end.record(s);
++                try s.synchronize();
++                try d.check(d.api.cuMemcpyDtoH_v2(host.ptr,digest.ptr,digest.len),"full segment checksums");
++                if(rep==0) @memcpy(expected,host) else if (!std.mem.eql(u32,expected,host)) return error.ScanDigestMismatch;
++                std.debug.print("{{\"rsi_scan\":{d},\"split\":{d},\"tiles\":{d},\"rep\":{d},\"bytes\":{d},\"experts\":{d},\"segments\":{d},\"ms\":{d:.5}}}\n",
++                    .{case,split,tiles,rep,bytes,experts,off,try cuda.Event.elapsedMs(begin,end)});
++            }
++        }
++    }
++}
+ 
+ pub const Model = struct {
+     gpa: std.mem.Allocator,
+@@ -300,6 +384,7 @@
+         if (o.drafts) {
+             m.dpool = try draft.Pool.init(&m.eng, &m.arena, m.streams);
+             m.dr = try draft.Drafter.init(&m.eng, &m.arena, sp);
++            if (m.world == 2 and m.eng.c.hidden == 5120 and m.dr.?.n == 5 and m.streams <= 8 and !o.graphs) m.dr.?.n = 8;
+             if (o.graphs) {
+                 m.pgraphs = draft.PassGraphs.init(gpa);
+                 m.dr.?.graphs = &m.pgraphs.?;
+@@ -685,6 +770,130 @@
+         return true;
+     }
+ 
++    pub const FillInput = struct { slot: usize, base: usize, seq: []const i32 };
++
++    pub fn fillGroup(m: *Model, inputs: []const FillInput, logits: ?[]f32, grouped_head: bool, first_ids: ?[]u32) !void {
++        const Once = struct { var done = false; };
++        if (!Once.done) { try scanBatch(m); Once.done=true; }
++        const e = &m.eng;
++        const c = e.c;
++        const Group = struct { ch: prompt.Chunk, view: prompt.Caches, shared: prompt.Shared = .{} };
++        var total: usize = 0;
++        if (inputs.len < 2 or inputs.len > max_streams or e.two != null) return error.BadChunk;
++        for (inputs) |input| {
++            if (input.seq.len == 0 or input.seq.len > 512 - total or input.slot >= m.streams) return error.BadChunk;
++            total += input.seq.len;
++        }
++        m.joinAhead();
++        m.fill_seq = &.{};
++        var arena = try prompt.Arena.init(e.d, 0);
++        defer arena.deinit();
++        defer m.stream.synchronize() catch {};
++        const states = try m.gpa.alloc(Group, inputs.len);
++        defer m.gpa.free(states);
++        var routed: [max_streams]exl3_experts.RoutedRows = undefined;
++        for (inputs, states) |input, *state| {
++            const n = input.seq.len;
++            state.* = .{ .ch = m.ch, .view = try m.caches.view(e, input.slot, input.base) };
++            const ch = &state.ch;
++            ch.cap = n;
++            ch.spans = &.{};
++            ch.ids = try arena.take(n * 8);
++            ch.pos0 = try arena.take(n * 8);
++            ch.h = try arena.take(n * c.hc * c.hidden * 2);
++            ch.h_alt = try arena.take(n * c.hc * c.hidden * 2);
++            ch.pre = try arena.take(n * c.hc * 4);
++            ch.pre_a = try arena.take(n * c.hc * 4);
++            ch.pre_f = try arena.take(n * c.hc * 4);
++            ch.post = try arena.take(n * c.hc * 4);
++            ch.comb = try arena.take(n * c.hc * c.hc * 4);
++            ch.x = try arena.take(n * c.hidden * 2);
++            ch.pick = try arena.take(n * e.slots() * 4);
++            ch.wts = try arena.take(n * e.slots() * 4);
++            ch.pm = try arena.take(n * c.hidden * 4);
++            ch.gm = try arena.take(n * e.world * c.hidden * 4);
++            ch.cidx = try arena.take(n * c.index_topk * 8);
++            if (ch.pool != 0) ch.pool = try arena.take(n * ch.pool_ms);
++            ch.taps = try arena.take(n * c.hidden * 2 * @max(1, c.dspark_taps.slice().len));
++            for (input.seq, 0..) |id, j| m.ids64[j] = id;
++            try prompt.begin(e, ch, m.ids64[0..n], 0, m.host_pos);
++        }
++        for (0..c.layers) |li| {
++            var rows: usize = 0;
++            for (inputs, states, 0..) |input, *state, j| {
++                const ch = &state.ch;
++                const replay = input.seq.len -| c.window;
++                if (li == c.layers / 2 and !try prompt.replayCut(e, ch, &state.view, &state.shared, li, replay, m.host_pos)) return error.BadChunk;
++                if (e.w.layers[li].engram_wkv != null) {
++                    const eh = if (m.eh) |*host| host else return error.NoEngramTables;
++                    eh.ahead_ready = .{ false, false };
++                    eh.ahead_err = null;
++                    try prompt.engramApply(e, ch, eh, li, input.seq);
++                }
++                if (m.dr != null) if (std.mem.indexOfScalar(u16, c.dspark_taps.slice(), @intCast(li))) |tap| try prompt.tap(e, ch, tap);
++                try prompt.attnMixes(e, ch, li);
++                try prompt.attention(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);
++                try prompt.gather(e, ch, ch.pa, ch.ga);
++                try prompt.ffnMixes(e, ch, li);
++                try prompt.routeMoe(e, ch, li);
++                routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
++                rows += ch.n;
++            }
++            if (rows >= exl3_experts.exact_rows) {
++                const ws: exl3_experts.RoutedRows = .{ .x = m.ch.x, .pick = m.ch.pick, .wts = m.ch.wts, .out = m.ch.pm, .rows = m.ch.cap };
++                try exl3_experts.promptBatch(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, ws, routed[0..inputs.len], c.swiglu_limit);
++            } else {
++                for (states) |*state| try prompt.applyMoe(e, &state.ch, li);
++            }
++            {
++                try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
++                errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
++                for (states) |*state| {
++                    const ch = &state.ch;
++                    try prompt.gather(e, ch, ch.pm, ch.gm);
++                }
++            }
++            try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
++            for (states) |*state| prompt.endLayer(&state.ch);
++        }
++        const head_x = if (grouped_head) try arena.take(inputs.len * c.hidden * 2) else 0;
++        for (inputs, states, 0..) |input, *state, i| {
++            const ch = &state.ch;
++            if (grouped_head) {
++                try prompt.lastHeadInput(e, ch, head_x + i * c.hidden * 2);
++            } else {
++                try prompt.head(e, ch);
++            }
++            if (m.dr) |*dr| {
++                const dw = c.hidden;
++                for (0..c.dspark_taps.slice().len) |j| try e.ops.copyRows(e.s, prompt.tapRows(e, ch, j), dw * 2, dr.at + j * dw * 2, dr.taps_w * 2, dw * 2, ch.n);
++                try dr.absorb(e, ch, &m.dpool.?, input.slot, dr.at, ch.n, ch.start);
++            }
++            if (logits) |out| {
++                const host = try m.promptLogitsHost();
++                @memcpy(out[i * host.len ..][0..host.len], host);
++            }
++        }
++        if (grouped_head) {
++            const rows = inputs.len;
++            const local = try arena.take(rows * e.w.head.n * 4);
++            const shards = try arena.take(rows * m.vocab * 4);
++            const all = try arena.take(rows * m.vocab * 4);
++            try prompt.groupedHead(e, &m.ch, rows, head_x, local, shards, all);
++            if (first_ids) |ids| {
++                if (ids.len != rows) return error.BadChunk;
++                try e.ops.argmaxRows(e.s, all, m.vocab, m.vocab, rows, m.amax);
++                try m.stream.synchronize();
++                try m.ctx.d.check(m.ctx.d.api.cuMemcpyDtoH_v2(ids.ptr, m.amax, rows * 4), "grouped first tokens");
++            }
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true, .monotonic))
++                std.debug.print("rsi grouped prompt head\n", .{});
++        }
++        try m.stream.synchronize();
++        std.debug.print("{{\"group_prefill\":{d},\"input_rows\":{d}}}\n", .{ inputs.len, total });
++    }
++
+     /// The prompt's logits (its last row's, the ranks' columns in rank order) after a fill's last chunk.
+     pub fn promptLogits(m: *const Model) u64 {
+         return m.ch.head_g;
+@@ -786,6 +995,8 @@
+         return m.logits[0..m.vocab];
+     }
+ 
++    var reported_wide_pass = false;
++
+     /// The drafter's batched pass for N streams: each one's pending token at position q0 in its slot (its rings hold
+     /// its positions below q0), `steps` drafts each (the drafter's drafts and confidences on the host).
+     pub fn pass(m: *Model, tokens: []const i64, q0: []const i64, slots: []const i64, steps: usize) !void {
+@@ -793,6 +1004,33 @@
+         const dr = &m.dr.?;
+         const pool = &m.dpool.?;
+         for (q0, slots) |q, s| pool.absorbed[@intCast(s)] = @intCast(q);
+-        try dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
++        if (dr.n == 8 and steps > 5 and !reported_wide_pass) {
++            std.debug.print("{{\"wide_draft_steps\":{d}}}\n", .{steps});
++            reported_wide_pass = true;
++        }
++        if (dr.n == 8 and steps <= 5 and tokens.len <= 4) {
++            const Notice = struct { var seen = false; };
++            if (!Notice.seen) {
++                std.debug.print("rsi native five steps={d} streams={d}\n", .{steps, tokens.len});
++                Notice.seen = true;
++            }
++            dr.n = 5;
++            defer dr.n = 8;
++            return dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
++        }
++        if (dr.n != 8 or tokens.len <= 4) return dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
++        var all_drafts: @TypeOf(dr.drafts) = undefined;
++        var all_confs: @TypeOf(dr.confs) = undefined;
++        var start: usize = 0;
++        while (start < tokens.len) {
++            const end = @min(start + 4, tokens.len);
++            try dr.pass(&m.eng, &m.ch, pool, tokens[start..end], q0[start..end], slots[start..end], steps, null);
++            @memcpy(all_drafts[start..end], dr.drafts[0..end-start]);
++            @memcpy(all_confs[start..end], dr.confs[0..end-start]);
++            start = end;
++        }
++        @memcpy(dr.drafts[0..tokens.len], all_drafts[0..tokens.len]);
++        @memcpy(dr.confs[0..tokens.len], all_confs[0..tokens.len]);
++        dr.streams = tokens.len;
+     }
+ };
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -1081,6 +1081,11 @@
+ /// Model.moe of a prompt chunk: the gate's logits in fp32 (x.float() @ gate_w.float().t(), one cuBLAS GEMM as torch
+ /// issues it), the routing (the shared expert in every row's last slot) and the routed experts: the partial pm [n, D].
+ pub fn moe(e: *const Engine, ch: *Chunk, li: usize) !void {
++    try routeMoe(e, ch, li);
++    try applyMoe(e, ch, li);
++}
++
++pub fn routeMoe(e: *const Engine, ch: *Chunk, li: usize) !void {
+     const lay = e.w.layers[li];
+     const c = e.c;
+     const n = ch.n;
+@@ -1099,6 +1104,13 @@
+         try tri_norm.route(e.t, ch.logits, 0, lay.gate_b, c.top_k, c.routed_scaling, shared_id, ch.pick, ch.wts, n, c.experts, sl);
+     }
+     try routeSpans(e, ch, lay, shared_id, sl, kc);
++}
++
++pub fn applyMoe(e: *const Engine, ch: *Chunk, li: usize) !void {
++    const lay = e.w.layers[li];
++    const c = e.c;
++    const n = ch.n;
++    const d = c.hidden;
+     if (e.two) |t| return t.experts(e, ch, lay); // 2D: gate / up here, the intermediate's exchange, down here
+     // routed(): a chunk of fewer than EXACT_ROWS rows takes the decode window's fused path and scratch
+     if (n < exl3_experts.exact_rows) return exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, ch.x, d, ch.pick, ch.wts, ch.pm, n, c.swiglu_limit);
+@@ -1411,10 +1423,8 @@
+     return ch.taps + j * ch.cap * e.c.hidden * 2;
+ }
+ 
+-/// The head on the chunk's last row (_forward_k without all_logits): the pending MoE post, collapse_norm of the row with
+-/// its pre, the head's columns (one row through the head's own group, fp32) and their gather: head_g holds the
+-/// prompt's logits, the ranks' columns in rank order.
+-pub fn head(e: *const Engine, ch: *Chunk) !void {
++/// Apply the pending MoE post and normalize the final prompt row into dest.
++pub fn lastHeadInput(e: *const Engine, ch: *Chunk, dest: u64) !void {
+     const c = e.c;
+     const n = ch.n;
+     if (ch.pending) {
+@@ -1423,11 +1433,30 @@
+     }
+     const last_h = ch.h + (n - 1) * c.hc * c.hidden * 2;
+     const last_pre = ch.pre + (n - 1) * c.hc * 4;
+-    try tri_basic.collapseNorm(e.t, last_h, last_pre, e.w.norm, ch.head_x, c.eps, 1, c.hidden);
++    try tri_basic.collapseNorm(e.t, last_h, last_pre, e.w.norm, dest, c.eps, 1, c.hidden);
++}
++
++/// Project one final row and gather its vocabulary shards in rank order.
++pub fn head(e: *const Engine, ch: *Chunk) !void {
++    try lastHeadInput(e, ch, ch.head_x);
++    const c = e.c;
+     const hl = e.w.head;
+     try mmRows(e, ch, 1, hl, ch.head_x, c.hidden, ch.head_l, .fp32, hl.n);
+     if (e.two) |t| return t.quarters(e, ch.head_l, ch.head_g, 1, t.hw, 4); // 2D: the vocabulary quarters, TP2's layout
+     try e.comm.allGather(ch.head_l, ch.head_g, hl.n, .f32, e.s);
++}
++
++/// Project one final row per independent prompt. NCCL concatenates the vocabulary shards rank-first.
++pub fn groupedHead(e: *const Engine, ch: *Chunk, rows: usize, input: u64, local: u64, shards: u64, logits: u64) !void {
++    const w = e.w.head;
++    const vocab = w.n * e.world;
++    try mmRows(e, ch, rows, w, input, e.c.hidden, local, .fp32, w.n);
++    try e.comm.allGather(local, shards, rows * w.n, .f32, e.s);
++    for (0..e.world) |rank| {
++        try e.ops.copyRows(e.s, shards + rank * rows * w.n * 4, w.n * 4,
++            logits + rank * w.n * 4, vocab * 4, w.n * 4, rows);
++    }
++    try e.ops.copyRows(e.s, logits + (rows - 1) * vocab * 4, vocab * 4, ch.head_g, vocab * 4, vocab * 4, 1);
+ }
+ 
+ /// A layer's end: the MoE's gather is pending (the next layer's attention mixes post it) and the FFN's pre_out is the
+--- a/zig/src/families/dsv41/tri_norm.zig
++++ b/zig/src/families/dsv41/tri_norm.zig
+@@ -116,13 +116,24 @@
+ }
+ 
+ /// rowmm_gate: the gate's logits as chunk sums out [R, K / 256, N] fp32 (decode windows) or rowmm2's [R, N]; returns route()'s kc (0: plain).
+-pub fn rowmmGate(t: Tri, x: u64, xs: usize, w: u64, out: u64, rows: usize, k: usize, n: usize) !usize {
++pub fn rowmmGate(t: Tri, x: u64, xs: usize, w: u64, out: u64, rows: usize, k: usize, n: usize) anyerror!usize {
+     const tile = rpTile(rows);
+     const kc = k / 256;
+     // switch "rowmm_parts" (on in the served build); the wrapper's dtype check (x bf16, w fp16) holds by these pointer types
+     if (!(rowmm_parts_min <= rows and rows <= tri.decode_rows and k % 256 == 0 and kc % tile.cpg == 0 and n >= 32)) {
+         try rowmm2(t, x, xs, w, out, rows, k, n);
+         return 0;
++    }
++    if (rows > 16 and rows <= 24 and k == 5120) {
++        const Notice = struct { var seen = false; };
++        if (!Notice.seen and n == 384) {
++            std.debug.print("rsi target rows={d} experts={d}\n", .{rows,n});
++            Notice.seen = true;
++        }
++        const kc0 = try rowmmGate(t, x, xs, w, out, 16, k, n);
++        const kc1 = try rowmmGate(t, x + 16 * xs * 2, xs, w, out + 16 * kc * n * 4, rows - 16, k, n);
++        if (kc0 != kc or kc1 != kc) return error.Unexpected;
++        return kc;
+     }
+     const args = [_]aot.Arg{ p("X", "*bf16", x), aot.int("xs", @intCast(xs)), p("W", "*fp16", w), p("S", "*fp32", out), aot.int("rows", @intCast(rows)) };
+     const consts = [_]aot.Const{ ci("K", k), ci("N", n), ci("BN", tile.bn), ci("BK", 256), ci("CPG", tile.cpg), ci("RB", rows), t.pdlConst() };
+--- a/zig/src/native/cuda.zig
++++ b/zig/src/native/cuda.zig
+@@ -215,6 +215,12 @@
+                     return x.inner.vtable.prefill(x.inner.ptr, s);
+                 }
+             }.f,
++            .prefill_group = if (v.prefill_group != null) struct {
++                fn f(p: *anyopaque, streams: []const *lanes.Stream) anyerror!void {
++                    const x = bind(p);
++                    return x.inner.vtable.prefill_group.?(x.inner.ptr, streams);
++                }
++            }.f else null,
+             .first = struct {
+                 fn f(p: *anyopaque, s: *lanes.Stream, position: u64) anyerror!u64 {
+                     const x = bind(p);

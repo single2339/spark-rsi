@@ -1,0 +1,6 @@
+{
+  "first": 2,
+  "second": 3,
+  "rationale": "Requested width is 8 in 676/685 rounds, yet correct-prefix mass collapses after depth 2 (width-8: 369 at 1, 176 at 2, 73 at 3, 0 at 8), and the post-draft allocator already discards most scores; capping the sole active stream at 2 before the GPU pass removes ~6 of 8 Markov steps and their two-rank collectives while preserving exact verification, so expected service speed rises most. Cap 3 is second because it retains one more step of the 73/685 depth-3 correct mass but still cuts 5 of 8 collectives.",
+  "risk": "Capping at 2 may lose accepted drafts that would have been correct at depth 3+ (73 width-8 states had a correct 3-prefix), lowering acceptance and possibly increasing verification retries enough to offset the collective savings; falsifiable by measuring accepted-per-round and wall time versus the uncapped baseline."
+}

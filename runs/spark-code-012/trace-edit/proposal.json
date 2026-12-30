@@ -1,0 +1,7 @@
+{
+  "file": "zig/src/core/lanes/windows.zig",
+  "phase": "draft_span_trace",
+  "hypothesis": "Measure per-stream planner eligibility, extension and row allocation.",
+  "source_sha256": "824a89bcb12c1182cab90f9686a9b61d4e885a7744dd4246690b2cd00514deed",
+  "patch_sha256": "e751c54e2412e84e99d70d29f27ddee094930a28100c4d3d17f8009ecb2b0f97"
+}

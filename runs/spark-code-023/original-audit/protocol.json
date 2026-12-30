@@ -1,0 +1,54 @@
+{
+  "tasks": [
+    {
+      "id": "r23-t-order",
+      "prompt": "A recorder measured latencies in ms: fern 22, ash 17, elm 31, moss 19. Output ONLY a JSON array of the names of the two fastest, fastest first. No Markdown or explanation.",
+      "expected": [
+        "ash",
+        "moss"
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    },
+    {
+      "id": "r23-t-extract",
+      "prompt": "Instrument log: The baseline rose overnight. After the filter was replaced, the baseline fell. The instrument was sealed at noon. Copy exactly the complete sentence reporting an intervention and its result. Return only that sentence with its punctuation.",
+      "expected": "After the filter was replaced, the baseline fell.",
+      "max_tokens": 128,
+      "check": "exact"
+    },
+    {
+      "id": "r23-t-trial",
+      "prompt": "A study compares cells A (steel, cold), B (glass, cold), C (glass, hot). Which two isolate temperature with material held fixed? Output ONLY a JSON array of their labels in alphabetical order. No Markdown or explanation.",
+      "expected": [
+        "B",
+        "C"
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    },
+    {
+      "id": "r23-t-count",
+      "prompt": "Sequence of measured sample counts: 7, 11, 15. A second run reports 9, 14, 19. Subtract the first run from the second, position by position. Output ONLY the three integer differences as a JSON array. No calculations or Markdown.",
+      "expected": [
+        2,
+        3,
+        4
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    }
+  ],
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "repeats": 4
+}

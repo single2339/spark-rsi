@@ -1,0 +1,90 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -732,9 +732,12 @@
+             for (input.seq, 0..) |id, j| m.ids64[j] = id;
+             try prompt.begin(e, ch, m.ids64[0..n], 0, m.host_pos);
+         }
++        const attention_width=e.heads()*c.head_dim;
++        const out_rows=try arena.take(total*attention_width*2);
++        const partial=try arena.take(total*c.hidden*4);
+         for (0..c.layers) |li| {
+             var rows: usize = 0;
+-            for (inputs, states, 0..) |input, *state, j| {
++            for (inputs, states) |input, *state| {
+                 const ch = &state.ch;
+                 const replay = input.seq.len -| c.window;
+                 if (li == c.layers / 2 and !try prompt.replayCut(e, ch, &state.view, &state.shared, li, replay, m.host_pos)) return error.BadChunk;
+@@ -746,12 +749,25 @@
+                 }
+                 if (m.dr != null) if (std.mem.indexOfScalar(u16, c.dspark_taps.slice(), @intCast(li))) |tap| try prompt.tap(e, ch, tap);
+                 try prompt.attnMixes(e, ch, li);
+-                try prompt.attention(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);
++                ch.o=out_rows+rows*attention_width*2;
++                ch.pa=partial+rows*c.hidden*4;
++                try prompt.attentionRows(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);
++                rows+=ch.n;
++            }
++            var group=m.ch;
++            group.o=out_rows;
++            group.pa=partial;
++            try prompt.outputRows(e,&group,li,rows);
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))
++                std.debug.print("rsi grouped output projections\n",.{});
++            for (states,0..) |*state,j| {
++                const ch=&state.ch;
+                 try prompt.gather(e, ch, ch.pa, ch.ga);
+                 try prompt.ffnMixes(e, ch, li);
+                 try prompt.routeMoe(e, ch, li);
+                 routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
+-                rows += ch.n;
++
+             }
+             if (rows >= exl3_experts.exact_rows) {
+                 const ws: exl3_experts.RoutedRows = .{ .x = m.ch.x, .pick = m.ch.pick, .wts = m.ch.wts, .out = m.ch.pm, .rows = m.ch.cap };
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -748,6 +748,11 @@
+ /// (bf16 [window + RING_EXTRA, head_dim]). A compressed layer also attends to its kv source's latents the indexer picks
+ /// (a kv source first compresses the chunk into them). `floor`: no window key before this position.
+ pub fn attention(e: *const Engine, ch: *Chunk, cs: *const Caches, sh: *Shared, li: usize, ring: u64, floor: usize, kv_done: bool) !void {
++    try attentionRows(e,ch,cs,sh,li,ring,floor,kv_done);
++    try outputRows(e,ch,li,ch.n);
++}
++
++pub fn attentionRows(e: *const Engine, ch: *Chunk, cs: *const Caches, sh: *Shared, li: usize, ring: u64, floor: usize, kv_done: bool) !void {
+     const lay = e.w.layers[li];
+     const c = e.c;
+     const n = ch.n;
+@@ -851,6 +856,13 @@
+         try upload(e, ch.ring_idx, &idx, keep * 8);
+         try e.ops.scatterRows(e.s, kv + (n - keep) * hd * 2, hd * 2, ch.ring_idx, ring, hd * 2, hd * 2, keep);
+     }
++}
++
++pub fn outputRows(e: *const Engine,ch: *Chunk,li: usize,n: usize) !void {
++    const lay=e.w.layers[li];
++    const c=e.c;
++    const hl=e.heads();
++    const hd=c.head_dim;
+     // wo_a: each group's column block of o read in place, written into its column block of u; then wo_b to fp32
+     const groups = lay.groups;
+     const gk = hl * hd / groups;
+@@ -858,7 +870,7 @@
+     var col: usize = 0;
+     if (n > 128) {
+         for (lay.wo_a[0..groups], 0..) |wo, g| {
+-            try mm(e, ch, wo, ch.o + g * gk * 2, hl * hd, ch.u + col * 2, .bf16, uw);
++            try mmRows(e, ch, n, wo, ch.o + g * gk * 2, hl * hd, ch.u + col * 2, .bf16, uw);
+             col += wo.n;
+         }
+     } else {
+@@ -876,7 +888,7 @@
+         try grouped(e, ch, n, lay.wo_a[0..groups], xs[0..groups], lds[0..groups], outs[0..groups], oss[0..groups], dts[0..groups]);
+     }
+     if (e.two) |t| return t.woB(e, ch, lay); // 2D: the column partner's groups first, then this pair's columns
+-    try mm(e, ch, lay.wo_b, ch.u, uw, ch.pa, .fp32, c.hidden);
++    try mmRows(e, ch, n, lay.wo_b, ch.u, uw, ch.pa, .fp32, c.hidden);
+ }
+ 
+ /// kv_source_update of a kv-source layer on the chunk (no earlier pending row: a chunk starting on a group boundary):

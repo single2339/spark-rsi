@@ -1,0 +1,46 @@
+{
+  "parent": "035",
+  "proposal": "proposal.json",
+  "train_order": [
+    [
+      "035",
+      "reuse"
+    ],
+    [
+      "reuse",
+      "035"
+    ],
+    [
+      "reuse",
+      "035"
+    ],
+    [
+      "035",
+      "reuse"
+    ]
+  ],
+  "test_order": [
+    [
+      "035",
+      "original",
+      "reuse"
+    ],
+    [
+      "reuse",
+      "035",
+      "original"
+    ],
+    [
+      "original",
+      "reuse",
+      "035"
+    ],
+    [
+      "reuse",
+      "original",
+      "035"
+    ]
+  ],
+  "floor": 0,
+  "metric": "paired mean goodput gain, strict positive over parent on train, validation and independent, exact full signatures and regression. Also require positive independent versus deployed."
+}

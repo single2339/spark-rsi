@@ -1,0 +1,6 @@
+{
+  "candidate": "ADAPT5",
+  "rationale": "Trial 1 should target the largest measured phase: moe (~14.7 ms/rank) dominates, but it is frozen target compute and cannot be patched. The next actionable lever is draft/verify scheduling: solo-003 shows 2144 drafted vs 1172 accepted (54.7% acceptance) with 1308 rounds, while FLOOR2 raised acceptance to 1221/2673 but lost tps (56.6 vs 57.45). ADAPT5 conditionally extends drafts only after follow length >=3, preserving exact target verification and confidence allocation, so it can raise accepted tokens per round without degrading the dominant moe/attn target phases. This is the largest controllable phase given frozen target.",
+  "prediction": "ADAPT5 should keep quality True and natural EOS, with tps >= 57.45 (baseline solo-003/EXPERT_FIRST level) and likely modest gain toward 58-60 tps; accepted/round should rise above 0.896 while drafted/round increases only on high-confidence follow>=3 paths. It will not reach 120 tps because moe (~14.7 ms) and attn (~1.74 ms) target phases are frozen and dominate.",
+  "failure_condition": "Reject ADAPT5 if quality is False, EOS is unnatural, tps < 57.45, or accepted-per-round does not improve versus solo-003 (1172/1308); also reject if drafted inflation without acceptance gain reproduces FLOOR2-style regression."
+}

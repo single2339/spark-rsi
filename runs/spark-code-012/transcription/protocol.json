@@ -1,0 +1,39 @@
+{
+  "tasks": [
+    {
+      "id": "field-note-1",
+      "prompt": "Copy the following field note verbatim. Return just the field note.\nThe sample from the eastern borehole reached the laboratory at noon. The team labeled each container, measured the water temperature twice, and placed the sealed bottles in the dark storage cabinet before starting the second round of tests.",
+      "check": "exact",
+      "expected": "The sample from the eastern borehole reached the laboratory at noon. The team labeled each container, measured the water temperature twice, and placed the sealed bottles in the dark storage cabinet before starting the second round of tests.",
+      "max_tokens": 192
+    },
+    {
+      "id": "field-note-2",
+      "prompt": "Copy the following field note verbatim. Return just the field note.\nDuring the final survey, the field crew marked three reference points along the southern wall. They repeated each measurement after sunset and entered both sets of observations in the same paper notebook.",
+      "check": "exact",
+      "expected": "During the final survey, the field crew marked three reference points along the southern wall. They repeated each measurement after sunset and entered both sets of observations in the same paper notebook.",
+      "max_tokens": 192
+    },
+    {
+      "id": "field-note-3",
+      "prompt": "Copy the following field note verbatim. Return just the field note.\nBefore raising the platform, the operator checked the fasteners and recorded the position of the movable collar. After the last reading, she lowered the platform and returned the gauge to its wooden case.",
+      "check": "exact",
+      "expected": "Before raising the platform, the operator checked the fasteners and recorded the position of the movable collar. After the last reading, she lowered the platform and returned the gauge to its wooden case.",
+      "max_tokens": 192
+    },
+    {
+      "id": "field-note-4",
+      "prompt": "Copy the following field note verbatim. Return just the field note.\nA thin layer of sediment remained on the bottom of the glass cylinder. After five minutes the analyst drew a small sample from the clear upper layer and transferred it to the second tube.",
+      "check": "exact",
+      "expected": "A thin layer of sediment remained on the bottom of the glass cylinder. After five minutes the analyst drew a small sample from the clear upper layer and transferred it to the second tube.",
+      "max_tokens": 192
+    }
+  ],
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "repeats": 5,
+  "scope": "secondary only"
+}

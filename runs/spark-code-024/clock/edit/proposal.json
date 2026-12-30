@@ -1,0 +1,6 @@
+{
+  "phase": "exclusive-prefill-clock",
+  "file": "zig/src/families/dsv41/model.zig",
+  "source_sha256": "50db938806b4d9d8d796ddc9795770695ed802bee3ae184e17846b613356d821",
+  "hypothesis": "Measure exclusive stream intervals for grouped prefill in incumbent 023."
+}

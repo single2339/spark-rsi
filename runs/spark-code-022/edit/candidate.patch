@@ -1,0 +1,24 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -758,11 +758,16 @@
+             } else {
+                 for (states) |*state| try prompt.applyMoe(e, &state.ch, li);
+             }
+-            for (states) |*state| {
+-                const ch = &state.ch;
+-                try prompt.gather(e, ch, ch.pm, ch.gm);
+-                prompt.endLayer(ch);
+-            }
++            {
++                try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
++                errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
++                for (states) |*state| {
++                    const ch = &state.ch;
++                    try prompt.gather(e, ch, ch.pm, ch.gm);
++                }
++            }
++            try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
++            for (states) |*state| prompt.endLayer(&state.ch);
+         }
+         for (inputs, states, 0..) |input, *state, i| {
+             const ch = &state.ch;

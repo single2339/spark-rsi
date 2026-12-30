@@ -1,0 +1,31 @@
+--- a/zig/src/families/dsv41/draft.zig
++++ b/zig/src/families/dsv41/draft.zig
+@@ -683,7 +683,10 @@
+         const ne: usize = lay.experts.count - 1;
+         var kc: usize = 0;
+         if (R <= tri.decode_rows) {
+-            if (dr.n == 8 and ne == 128 and R != 5 and R != 10 and R != 15 and R >= 5) {
++            if (dr.n == 3 and R == 3 and ne == 128) {
++                // Reuse the installed row projection. Only the first R rows feed the router.
++                kc = try tri_norm.rowmmGate(e.t, dr.x, c.hidden, lay.gate_w, dr.gl, 5, c.hidden, ne);
++            } else if (dr.n == 8 and ne == 128 and R != 5 and R != 10 and R != 15 and R >= 5) {
+                 // The installed drafter has 5- and 10-row routing projections.
+                 var done: usize = 0;
+                 while (done < R) {
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -922,6 +922,14 @@
+             std.debug.print("{{\"wide_draft_steps\":{d}}}\n", .{steps});
+             reported_wide_pass = true;
+         }
++        if (dr.n == 8 and m.graphs == null and tokens.len == 1 and steps <= 3) {
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))
++                std.debug.print("rsi solo SMALL_PADDED steps={d}\n", .{steps});
++            dr.n = 3;
++            defer dr.n = 8;
++            return dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
++        }
+         if (dr.n == 8 and steps <= 5 and tokens.len <= 4) {
+             const Notice = struct { var seen = false; };
+             if (!Notice.seen) {

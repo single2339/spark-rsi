@@ -1,0 +1,8 @@
+{
+  "status": "restored",
+  "recommended": "parent",
+  "train": {
+    "accept": false,
+    "reason": "candidate failed: ('head', '')"
+  }
+}

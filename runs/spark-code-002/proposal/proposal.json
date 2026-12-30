@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "expert_gate_up",
+  "file": "zig/src/families/dsv41/exl3_experts.zig",
+  "source_sha256": "e589a15683ea4d471d9af281e846a2c2ff4626b273ad7f7ba7916aff5d7b0caf",
+  "hypothesis": "The previous trial tightened maxu to r*(slots-1)+1, which was within noise. The measured phase shows expert_gate_up dominates (27.4ms) and expert_down is 14.9ms; both are grid-limited by maxu. Since the last slot always routes to the shared expert, the true unique-expert upper bound is r*(slots-1)+1, but the previous trial showed no gain. Instead, reduce redundant work by lowering the gate/up K-split count from 4 to 2 for this 5120-wide input, which halves the z-dimension of the gate_up grid (2*cgu[2]*mt) and reduces split-summing overhead in the epilogue, while keeping the down projection at 1 split. The cubin supports 2 or 4 K splits for 5120-wide inputs; grid, args, and epilogue must all use the same split count. Scratch is sized for the original maximum, so buffers stay unchanged."
+}

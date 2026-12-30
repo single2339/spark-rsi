@@ -1,0 +1,57 @@
+{
+  "version": "027",
+  "eligible": false,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r27-rank",
+      "prompt": "In a flow test, flows were 24 for indigo, 18 for pearl, 13 for peach, and 20 for olive. Return ONLY the names of the two lowest-flow samples as a JSON array, smallest first. No Markdown.",
+      "expected": [
+        "peach",
+        "pearl"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r27-trigger",
+      "prompt": "Observations: The stand was level at setup. Vibration increased when the belt slipped. The motor stopped at night. Copy exactly the sentence reporting a change in vibration and its trigger. Return only that sentence, including punctuation.",
+      "expected": "Vibration increased when the belt slipped.",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r27-control",
+      "prompt": "Sample A was tested in water at 4 C, B in oil at 4 C, and C in oil at 8 C. Which two isolate the effect of liquid at a fixed temperature? Return ONLY their single-letter labels as a JSON array in alphabetical order.",
+      "expected": [
+        "A",
+        "B"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r27-count",
+      "prompt": "Four plots had 6, 12, 18 and 21 seedlings. After a week they had 11, 15, 26 and 25. Return ONLY the four increases as a JSON array of integers in plot order. No explanation.",
+      "expected": [
+        5,
+        3,
+        8,
+        4
+      ],
+      "check": "json",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

@@ -1,0 +1,5 @@
+{
+  "misses": 1,
+  "cooldown": 2,
+  "hypothesis": "A single sub-6 match is a strong enough signal of a degraded window to clamp the next two >5 requests to 5, since train traces show early short rows are reliable and validation shows one miss often precedes further degradation; misses=2 would delay protection too long."
+}

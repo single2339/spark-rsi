@@ -1,0 +1,43 @@
+{
+  "health": {
+    "health": {
+      "status": "ok",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "model_ids": [
+        "DeepSeek-V4.1-Flash-1017",
+        "deepseek-v4.1-flash",
+        "DeepSeek-V4.1-Flash-TF"
+      ],
+      "max_batch_size": 8,
+      "warming": false,
+      "memory": {
+        "active": 112748374308,
+        "cache": 0,
+        "peak": 113016809764
+      },
+      "live": {
+        "connections": 0,
+        "waiting": 0,
+        "decode_tokens_per_second": 55.5,
+        "prefill_tokens_per_second": 0.0
+      }
+    },
+    "available_gib": {
+      "nash@spark-8a95.local": 7.221317291259766,
+      "nash@spark-a0d6.local": 8.389820098876953
+    }
+  },
+  "ranks": {
+    "head": {
+      "tag": "local/tensorfold-rsi:solo-005",
+      "image": "sha256:c82e934d8a036acb27571ebf6b4a6b4284d52f466352b0e9075ce430a1f22b43",
+      "binary": "6aa894cd9ea97eed80cddb6ffda07ab88030c1b5278db5dd55455f453cc5a3db"
+    },
+    "worker": {
+      "tag": "local/tensorfold-rsi:solo-005",
+      "image": "sha256:638ef3bf5b5dc427f05ab27f28f54cf27b3c16995bc08b84e9b7b7bce31d1b60",
+      "binary": "06af7b698928ee53c5101588190899985c64c69e6768bebaf96c727be37285bf"
+    }
+  },
+  "rollback": "~/.local/state/spark-rsi/deployments/solo-005/rollback.sh"
+}

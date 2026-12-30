@@ -1,0 +1,11 @@
+{
+  "hosts": ["nash@spark-8a95.local", "nash@spark-a0d6.local"],
+  "endpoint": "http://192.168.0.35:18891",
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "engine": "tensorfold-native 1.0.2, existing TP=2 service",
+  "timeout_s": 60,
+  "min_available_gib": 3.5,
+  "minimum_gain": 0.10,
+  "slo": {"ttft_s": 15, "e2e_s": 30},
+  "baseline_policy": {"max_inflight": 1, "order": "fifo"}
+}

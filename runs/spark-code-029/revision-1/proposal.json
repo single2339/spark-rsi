@@ -1,0 +1,4 @@
+{
+  "hypothesis": "Truncate the draft chain at the first EOS row (inclusive) so post-EOS rows cannot be issued, while preserving the EOS row itself for target verification. Only apply when the stream is greedy, ungated, and has no queued forced tokens; otherwise return null to keep prior behavior.",
+  "body": "const self = of(ptr);\nconst l = self.streams.getPtr(s) orelse return error.UnknownStream;\nif (s.gate != null) return null;\nif (s.force.items.len != 0) return null;\nif (s.sampling) |samp| {\n    if (samp.temperature != 0) return null;\n}\nconst held = l.held[0..l.nheld];\nvar cut: ?u32 = null;\nfor (held, 0..) |tok, i| {\n    if (s.isEos(tok)) {\n        cut = @intCast(i + 1);\n        break;\n    }\n}\nconst c = cut orelse return null;\nif (c >= l.nheld) return null;\nreturn lanes.stream.Held{ .count = c };"
+}

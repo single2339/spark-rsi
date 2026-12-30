@@ -1,0 +1,54 @@
+{
+  "version": "036",
+  "eligible": false,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r36-glass",
+      "prompt": "A reference vial is clear. The field vial is green. Which colour is the field vial? Return only the lowercase colour word.",
+      "expected": "green",
+      "max_tokens": 128,
+      "check": "exact"
+    },
+    {
+      "id": "r36-pairs",
+      "prompt": "A tray has samples P, Q, R with masses 26, 35, 29 g. Return only a JSON array of their labels from greatest mass to least.",
+      "expected": [
+        "Q",
+        "R",
+        "P"
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    },
+    {
+      "id": "r36-instruction",
+      "prompt": "The written steps are: Weigh the paper. Fold the paper. Store the paper. Copy the second step exactly, including its final period.",
+      "expected": "Fold the paper.",
+      "max_tokens": 128,
+      "check": "exact"
+    },
+    {
+      "id": "r36-loss",
+      "prompt": "Three trials started with 28, 36, and 42 g. Their final masses were 24, 29 and 33 g, respectively. Return only a JSON array of the mass losses in order.",
+      "expected": [
+        4,
+        7,
+        9
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    }
+  ],
+  "repeats": 4
+}

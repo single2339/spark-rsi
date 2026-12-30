@@ -1,0 +1,54 @@
+{
+  "version": "035",
+  "eligible": true,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r35-lamp",
+      "prompt": "Bench notes: the brass lamp used a blue filter, and the steel lamp used an amber filter. Which filter did the steel lamp use? Return only the lowercase colour word.",
+      "check": "exact",
+      "expected": "amber",
+      "max_tokens": 128
+    },
+    {
+      "id": "r35-crates",
+      "prompt": "Crates J, K, L and M weigh 19, 25, 11 and 15 kg. Return only a JSON array of the labels of the three lightest crates, lightest first.",
+      "check": "json",
+      "expected": [
+        "L",
+        "M",
+        "J"
+      ],
+      "max_tokens": 128
+    },
+    {
+      "id": "r35-steps",
+      "prompt": "The technician wrote: Release the latch. Lift the housing. Wipe the gasket. Copy exactly the complete sentence about the housing, with its punctuation.",
+      "check": "exact",
+      "expected": "Lift the housing.",
+      "max_tokens": 128
+    },
+    {
+      "id": "r35-rises",
+      "prompt": "Temperature rose from 11 to 17, from 8 to 12, and from 13 to 21 degrees in three runs. Return only a JSON array of the three increases, in order.",
+      "check": "json",
+      "expected": [
+        6,
+        4,
+        8
+      ],
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

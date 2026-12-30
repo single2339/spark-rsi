@@ -1,0 +1,249 @@
+{
+  "smoke": [
+    {
+      "id": "engine-smoke-01",
+      "prompt": "Reply with exactly ENGINE_READY and nothing else.",
+      "max_tokens": 16,
+      "check": "exact",
+      "expected": "ENGINE_READY"
+    }
+  ],
+  "train": [
+    {
+      "id": "engine-train-sequence",
+      "prompt": "Output only the integers from 201 through 224 inclusive in increasing order, separated by commas. No explanation.",
+      "max_tokens": 192,
+      "check": "numbers",
+      "expected": [
+        201,
+        202,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        213,
+        214,
+        215,
+        216,
+        217,
+        218,
+        219,
+        220,
+        221,
+        222,
+        223,
+        224
+      ]
+    },
+    {
+      "id": "engine-train-copy",
+      "prompt": "Copy the following words exactly as one space-separated line. Do not add punctuation or explanation.\namber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc",
+      "max_tokens": 192,
+      "check": "exact",
+      "expected": "amber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc"
+    },
+    {
+      "id": "engine-train-squares",
+      "prompt": "Return only a JSON array containing the squares of integers 1 through 12 in increasing input order. No markdown.",
+      "max_tokens": 192,
+      "check": "json",
+      "expected": [
+        1,
+        4,
+        9,
+        16,
+        25,
+        36,
+        49,
+        64,
+        81,
+        100,
+        121,
+        144
+      ]
+    },
+    {
+      "id": "engine-train-extract",
+      "prompt": "Experiment note 1: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 2: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 3: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 4: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 5: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 6: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 7: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 8: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 9: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 10: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 11: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 12: keep model weights fixed and compare engine execution with a fixed request workload.\nThe measurements are: device A=17, B=23, C=19, D=31, E=29, F=37, G=41, H=43, I=47, J=53, K=59, L=61. Return only a JSON array of these measurement values in device order A through L. No explanation.",
+      "max_tokens": 192,
+      "check": "json",
+      "expected": [
+        17,
+        23,
+        19,
+        31,
+        29,
+        37,
+        41,
+        43,
+        47,
+        53,
+        59,
+        61
+      ]
+    }
+  ],
+  "validation": [
+    {
+      "id": "v13-series",
+      "prompt": "List the consecutive integers from 343 through 362. Include both endpoints. Use only comma-separated numbers.",
+      "expected": [
+        343,
+        344,
+        345,
+        346,
+        347,
+        348,
+        349,
+        350,
+        351,
+        352,
+        353,
+        354,
+        355,
+        356,
+        357,
+        358,
+        359,
+        360,
+        361,
+        362
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "v13-line",
+      "prompt": "Transcribe the following sentence exactly, returning only the sentence. The new pump ran quietly while the team watched the pressure increase across the second filter.",
+      "expected": "The new pump ran quietly while the team watched the pressure increase across the second filter.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "v13-rank",
+      "prompt": "Four recorded counts were 594, 702, 588 and 670. Return only the counts in descending order.",
+      "expected": [
+        702,
+        670,
+        594,
+        588
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "v13-long",
+      "prompt": "The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The team checked the scale before recording each observation. The reference sample used tag MT-439. The comparison sample used tag JN-721. Return only the tag of the reference sample.",
+      "expected": "MT-439",
+      "check": "exact",
+      "max_tokens": 192
+    }
+  ],
+  "test": [
+    {
+      "id": "t13-series",
+      "prompt": "List every odd integer from 725 through 761 inclusive. Return the numbers in increasing order, separated by commas, with no other text.",
+      "expected": [
+        725,
+        727,
+        729,
+        731,
+        733,
+        735,
+        737,
+        739,
+        741,
+        743,
+        745,
+        747,
+        749,
+        751,
+        753,
+        755,
+        757,
+        759,
+        761
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t13-line",
+      "prompt": "Copy this sentence verbatim and output just the sentence. Two assistants inspected the inside of the chamber before securing the glass cover and recording the final reading.",
+      "expected": "Two assistants inspected the inside of the chamber before securing the glass cover and recording the final reading.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t13-label",
+      "prompt": "Specimen A was assigned to tray HJ-68, specimen B to tray PL-39, and specimen C to tray XF-27. Return only the tray label for specimen B.",
+      "expected": "PL-39",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t13-long",
+      "prompt": "The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The observer recorded 718, 436, 590 and 807 at the last station. Return those four numbers in ascending order. Use only comma-separated numbers.",
+      "expected": [
+        436,
+        590,
+        718,
+        807
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    }
+  ],
+  "regression": [
+    {
+      "id": "g13-color",
+      "prompt": "A green vial carries sticker LA-642. A red vial carries sticker SC-174. Output only the sticker on the red vial.",
+      "expected": "SC-174",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "g13-order",
+      "prompt": "Sort the readings 779, 384 and 521 from smallest to largest. Return only the comma-separated numbers.",
+      "expected": [
+        384,
+        521,
+        779
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "g13-even",
+      "prompt": "Write the even numbers from 192 to 212 inclusive in ascending order. Use only comma-separated numbers.",
+      "expected": [
+        192,
+        194,
+        196,
+        198,
+        200,
+        202,
+        204,
+        206,
+        208,
+        210,
+        212
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "g13-line",
+      "prompt": "Copy the quoted sentence exactly. Omit the quotes. \"The probe touched the base twice before the signal stabilized.\"",
+      "expected": "The probe touched the base twice before the signal stabilized.",
+      "check": "exact",
+      "max_tokens": 192
+    }
+  ]
+}

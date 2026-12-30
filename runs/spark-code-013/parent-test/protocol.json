@@ -1,0 +1,70 @@
+{
+  "reference": "parent",
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "split": "test",
+  "repeats": 5,
+  "tasks": [
+    {
+      "id": "t13-series",
+      "prompt": "List every odd integer from 725 through 761 inclusive. Return the numbers in increasing order, separated by commas, with no other text.",
+      "expected": [
+        725,
+        727,
+        729,
+        731,
+        733,
+        735,
+        737,
+        739,
+        741,
+        743,
+        745,
+        747,
+        749,
+        751,
+        753,
+        755,
+        757,
+        759,
+        761
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t13-line",
+      "prompt": "Copy this sentence verbatim and output just the sentence. Two assistants inspected the inside of the chamber before securing the glass cover and recording the final reading.",
+      "expected": "Two assistants inspected the inside of the chamber before securing the glass cover and recording the final reading.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t13-label",
+      "prompt": "Specimen A was assigned to tray HJ-68, specimen B to tray PL-39, and specimen C to tray XF-27. Return only the tray label for specimen B.",
+      "expected": "PL-39",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t13-long",
+      "prompt": "The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The temperature probe remained below the surface throughout the observation. The observer recorded 718, 436, 590 and 807 at the last station. Return those four numbers in ascending order. Use only comma-separated numbers.",
+      "expected": [
+        436,
+        590,
+        718,
+        807
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "hypothesis": "TP2 attention AllGathers (pa/ga) can be issued as one NCCL group per layer after all streams' attention completes and before any stream's ffnMixes, by reusing each stream's own FP32 pm/gm buffers for pa/ga (attnMixes already consumed the previous gm, and ffnMixes will consume ga before MoE overwrites pm). Splitting the per-stream loop into an attention phase and an ffn/MoE phase lets the grouped gather close before consumers run, preserving ordering on the single CUDA stream and leaving the existing expert gather group untouched.",
+  "assignments": [
+    "ch.pa = ch.pm;",
+    "ch.ga = ch.gm;"
+  ],
+  "attention_boundary": "                try prompt.attention(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);\n                ch.pa = ch.pm;\n                ch.ga = ch.gm;\n            }\n            {\n                try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), \"ncclGroupStart\");\n                errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), \"ncclGroupEnd\") catch {};\n                for (states) |*state| {\n                    const ch = &state.ch;\n                    try prompt.gather(e, ch, ch.pa, ch.ga);\n                }\n            }\n            try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), \"ncclGroupEnd\");\n            for (inputs, states, 0..) |input, *state, j| {\n                const ch = &state.ch;\n                try prompt.ffnMixes(e, ch, li);"
+}

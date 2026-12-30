@@ -1,0 +1,14 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -97,8 +97,9 @@
+                 var t: [5]i64 = undefined;
+                 if (!templateArgs(name[at + "18grouped_mma_kernel".len ..], &t)) continue;
+                 // <CB, LO, HI, FOLD, KB>
+-                if (t[0] != codebook or t[3] != 1 or t[4] != 4) continue;
+-                k.mma[range(@intCast(t[1]), @intCast(t[2]))] = try fnByName(cb, name);
++                if (t[0] != codebook or t[3] != 1) continue;
++                const slot = range(@intCast(t[1]), @intCast(t[2]));
++                if (t[4] == 2 or (t[4] == 4 and k.mma[slot] == null)) k.mma[slot] = try fnByName(cb, name);
+             } else if (std.mem.indexOf(u8, name, "19grouped_rows_kernelI")) |at| {
+                 var t: [8]i64 = undefined;
+                 if (!templateArgs(name[at + "19grouped_rows_kernel".len ..], &t)) continue;

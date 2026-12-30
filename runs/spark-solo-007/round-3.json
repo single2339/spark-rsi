@@ -1,0 +1,5 @@
+{
+  "candidate": "HINT4MISS",
+  "rationale": "TAPALL is a broad architectural change that duplicates the most recent target KV into all three draft queries; the prior TAP result already showed a real first-hit and TPS regression, and the marginalization data says removing/weakening the latest target signal is very harmful, so adding it everywhere risks further destabilizing the first draft. HINT4MISS is narrower: it applies the soft target hint only after an immediate first-position mismatch, excluding windows where drafts were accepted before the mismatch. This targets the observed close-contest errors (rank2/outside8, gap<0.5) while avoiding broad coverage gaming, and it is a feasible source change rather than a claim about independent sets.",
+  "failure_condition": "If HINT4MISS does not improve first-draft hit rate on genuinely submitted windows or reduces real post-first decode speed/TPS versus the current baseline, or if the bonus-4 hint causes more damage than rescue in the mismatch-only subset, revert and do not promote it."
+}

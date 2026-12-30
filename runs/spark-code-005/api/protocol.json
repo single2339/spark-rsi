@@ -1,0 +1,282 @@
+{
+  "config": {
+    "hosts": [
+      "nash@spark-8a95.local",
+      "nash@spark-a0d6.local"
+    ],
+    "endpoint": "http://192.168.0.35:18891",
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "engine": "tensorfold-native 1.0.2, existing TP=2 service",
+    "timeout_s": 60,
+    "engine_start_timeout_s": 600,
+    "min_available_gib": 3.5,
+    "minimum_gain": 0.0,
+    "slo": {
+      "ttft_s": 15,
+      "e2e_s": 30
+    },
+    "baseline_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    },
+    "engine_client_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    }
+  },
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "tasks": {
+    "smoke": [
+      {
+        "id": "engine-smoke-01",
+        "prompt": "Reply with exactly ENGINE_READY and nothing else.",
+        "max_tokens": 16,
+        "check": "exact",
+        "expected": "ENGINE_READY"
+      }
+    ],
+    "train": [
+      {
+        "id": "engine-train-sequence",
+        "prompt": "Output only the integers from 201 through 224 inclusive in increasing order, separated by commas. No explanation.",
+        "max_tokens": 192,
+        "check": "numbers",
+        "expected": [
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224
+        ]
+      },
+      {
+        "id": "engine-train-copy",
+        "prompt": "Copy the following words exactly as one space-separated line. Do not add punctuation or explanation.\namber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc",
+        "max_tokens": 192,
+        "check": "exact",
+        "expected": "amber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc"
+      },
+      {
+        "id": "engine-train-squares",
+        "prompt": "Return only a JSON array containing the squares of integers 1 through 12 in increasing input order. No markdown.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          1,
+          4,
+          9,
+          16,
+          25,
+          36,
+          49,
+          64,
+          81,
+          100,
+          121,
+          144
+        ]
+      },
+      {
+        "id": "engine-train-extract",
+        "prompt": "Experiment note 1: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 2: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 3: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 4: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 5: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 6: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 7: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 8: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 9: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 10: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 11: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 12: keep model weights fixed and compare engine execution with a fixed request workload.\nThe measurements are: device A=17, B=23, C=19, D=31, E=29, F=37, G=41, H=43, I=47, J=53, K=59, L=61. Return only a JSON array of these measurement values in device order A through L. No explanation.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          17,
+          23,
+          19,
+          31,
+          29,
+          37,
+          41,
+          43,
+          47,
+          53,
+          59,
+          61
+        ]
+      }
+    ],
+    "validation": [
+      {
+        "id": "v5-report",
+        "prompt": "The daily report lists minimum temperatures of 14, 11, 16 and 8 degrees. Return just the two lowest numbers in ascending order as a JSON array.",
+        "expected": [
+          8,
+          11
+        ],
+        "check": "json",
+        "max_tokens": 192
+      },
+      {
+        "id": "v5-even",
+        "prompt": "Write all even integers from 714 to 740 inclusive in increasing order. Separate them with commas. No explanation.",
+        "expected": [
+          714,
+          716,
+          718,
+          720,
+          722,
+          724,
+          726,
+          728,
+          730,
+          732,
+          734,
+          736,
+          738,
+          740
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "v5-inventory",
+        "prompt": "Inventory log. The count for component violet was 13. The count for component copper was 41. The count for component silver was 8. The count for component amber was 29. Return only the component counts as a JSON array in the order listed.",
+        "expected": [
+          13,
+          41,
+          8,
+          29
+        ],
+        "check": "json",
+        "max_tokens": 192
+      },
+      {
+        "id": "v5-field",
+        "prompt": "The lab log records room=K7, sample=R-49, and shelf=14. Give only the sample identifier.",
+        "expected": "R-49",
+        "check": "exact",
+        "max_tokens": 192
+      }
+    ],
+    "test": [
+      {
+        "id": "t5-series",
+        "prompt": "Give the multiples of three from 318 to 354 inclusive, in increasing order, separated by commas. Write only the numbers.",
+        "expected": [
+          318,
+          321,
+          324,
+          327,
+          330,
+          333,
+          336,
+          339,
+          342,
+          345,
+          348,
+          351,
+          354
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "t5-station",
+        "prompt": "Station Z clocks were checked in order at 06:41, 09:32 and 13:08. Return only a JSON array of these three time strings in their original order.",
+        "expected": [
+          "06:41",
+          "09:32",
+          "13:08"
+        ],
+        "check": "json",
+        "max_tokens": 192
+      },
+      {
+        "id": "t5-observation",
+        "prompt": "Inventory log. The count for component basalt was 64. The count for component slate was 12. The count for component chalk was 39. The count for component mica was 17. The count for component quartz was 51. Return only the component counts as a JSON array in the order listed.",
+        "expected": [
+          64,
+          12,
+          39,
+          17,
+          51
+        ],
+        "check": "json",
+        "max_tokens": 192
+      },
+      {
+        "id": "t5-tag",
+        "prompt": "Print only the identifier between the angle brackets, preserving punctuation and capitalization. <MX9-47B>",
+        "expected": "MX9-47B",
+        "check": "exact",
+        "max_tokens": 192
+      }
+    ],
+    "regression": [
+      {
+        "id": "r5-capital",
+        "prompt": "A technician marked ports with blue, amber, and green in that order. Return only the second color in uppercase.",
+        "expected": "AMBER",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "r5-id",
+        "prompt": "List just the odd integers from 931 through 953 inclusive in ascending order. Use commas.",
+        "expected": [
+          931,
+          933,
+          935,
+          937,
+          939,
+          941,
+          943,
+          945,
+          947,
+          949,
+          951,
+          953
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "r5-count",
+        "prompt": "Inventory log. The count for component noon was 17. The count for component dusk was 43. The count for component dawn was 22. Return only the component counts as a JSON array in the order listed.",
+        "expected": [
+          17,
+          43,
+          22
+        ],
+        "check": "json",
+        "max_tokens": 192
+      },
+      {
+        "id": "r5-long",
+        "prompt": "The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The log uses metres and seconds. The final record has duration 17 seconds and length 49 metres. Return only a JSON array containing duration followed by length.",
+        "expected": [
+          17,
+          49
+        ],
+        "check": "json",
+        "max_tokens": 192
+      }
+    ]
+  },
+  "repeats": 4
+}

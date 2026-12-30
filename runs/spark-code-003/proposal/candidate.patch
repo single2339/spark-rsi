@@ -1,0 +1,11 @@
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -1066,7 +1066,7 @@
+ /// Comm.gather: [world, n, D] fp32 of every rank's partial, in rank order.
+ pub fn gather(e: *const Engine, ch: *const Chunk, src: u64, dst: u64) !void {
+     if (e.two) |t| return t.quarters(e, src, dst, ch.n, t.ow, 4); // 2D: the same [2, n, D] from the four quarters
+-    try e.comm.allGather(src, dst, ch.n * e.c.hidden, .f32, e.s);
++    try e.gatherF32(src, dst, ch.n * e.c.hidden);
+ }
+ 
+ /// Layer `li`'s FFN mixes: hc_pre_pf with the gathered attention partials posted into the streams first; x the MoE's

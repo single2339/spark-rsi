@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "experts",
+  "file": "zig/src/families/dsv41/exl3_experts.zig",
+  "source_sha256": "b11861a34df9c4dcb02cf1a868d51b989795c187a346b678960b0084120e09f5",
+  "hypothesis": "The measured experts interval dominates grouped prefill (683.55 ms of 1333.33 ms). In prompt(), the gate/up MMA launch uses grid (1, i/mma_cols, n_gu*2) with 256 threads, and the down launch uses (1, d/128, n_d) with 128 threads. For the observed multi-row workload (total rows 414+414=828 across two groups, slots up to 32), n_gu and n_d are large enough that the z-dimension is the parallelism axis. The gate/up launch currently packs both matrices into the z dimension (n_gu*2), which serializes the two matrices' work into the same grid dimension and forces the scheduler to interleave them. Splitting the two matrices into separate launches would double launch overhead without reducing work. Instead, the small, compilable, arithmetic-preserving change is to raise the gate/up launch's thread count from 256 to 512 so each program's two-matrix tile can use more warps for the K-split reduction, which is the FOLD accumulation the kernel already performs in-program. This preserves FP32 reduction order (the kernel's in-program sum is unchanged; only warp count per program changes) and does not alter tile sizes, routing, weights, sampling, or evaluator. It changes executed work by increasing occupancy per program on the measured experts interval."
+}

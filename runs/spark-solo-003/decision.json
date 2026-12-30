@@ -1,0 +1,60 @@
+{
+  "selected": "CAP3",
+  "quality": true,
+  "qualified": true,
+  "reached_2x": false,
+  "unseen": {
+    "A": {
+      "tps": 51.85237591344744,
+      "e2e": 49.50092087384994,
+      "mean_ttft_s": 0.14106084733551447,
+      "tokens": 1606,
+      "requests": 12,
+      "rounds": 916,
+      "drafted": 1358,
+      "accepted": 688
+    },
+    "B": {
+      "tps": 55.56459765191838,
+      "e2e": 52.75257261554981,
+      "mean_ttft_s": 0.13958697941173645,
+      "tokens": 1606,
+      "requests": 12,
+      "rounds": 878,
+      "drafted": 1408,
+      "accepted": 726
+    },
+    "paired": [
+      1.0763841265566785,
+      1.0668441307831866
+    ],
+    "ratio": 1.0715921242387703
+  },
+  "historical": {
+    "A": {
+      "tps": 52.469321518473414,
+      "e2e": 50.18710667618031,
+      "mean_ttft_s": 0.13423964583489578,
+      "tokens": 802,
+      "requests": 6,
+      "rounds": 444,
+      "drafted": 702,
+      "accepted": 358
+    },
+    "B": {
+      "tps": 57.03969449237597,
+      "e2e": 54.31466784884,
+      "mean_ttft_s": 0.13447695816770042,
+      "tokens": 802,
+      "requests": 6,
+      "rounds": 421,
+      "drafted": 705,
+      "accepted": 381
+    },
+    "paired": [
+      1.0908447453725711,
+      1.083362995210255
+    ],
+    "ratio": 1.0871056236603598
+  }
+}

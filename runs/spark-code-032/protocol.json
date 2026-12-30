@@ -1,0 +1,10 @@
+{
+  "parent": "023",
+  "arms": [
+    "native",
+    "suppress only next-layer weight prefetch after MoE",
+    "suppress all three decode prefetch sites"
+  ],
+  "selection": "Train only, six balanced triplets after warmup. Choose the highest natural engine goodput among modified arms if above native; otherwise keep native. Measure transfer without using it to select. For selected service patch apply frozen quality, four paired API repetitions per split and compare against deployment, with original PID checks and rollback.",
+  "scope": "Two Spark TP2, same model, kernels, arithmetic, 4 FIFO requests with natural stop. Count logical requested prefetch bytes, not DRAM bytes."
+}

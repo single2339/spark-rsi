@@ -1,0 +1,11 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -220,7 +220,7 @@
+     off = 0;
+     for (groups) |g| {
+         const src = ws.out + off * ob;
+-        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
++        if (g.out != src) try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
+         off += g.rows;
+     }
+ }

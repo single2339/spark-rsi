@@ -1,0 +1,11 @@
+{
+  "scope": "Causal shallow-draft feasibility. Use only 16 unrelated, newly written calibration passages for fitting. Targets are model hidden states; no answer-label supervision.",
+  "draft_depths": [
+    2,
+    4,
+    8,
+    32
+  ],
+  "evaluation": "Use the actual output head on both TP ranks. Compare raw, channelwise affine, and affine plus rank-32 residual correction. Fixed ridge coefficient 0.01 relative to mean variance. Four full training continuations and two retired sets of four. For each set also re-run the four prompts without continuation to measure first-token shape sensitivity.",
+  "selection": "Select an arm from the budget-compatible depths 2 and 4 by total consecutive correct non-EOS training tokens, tie-break shallower then fewer parameters. Compare depths 8 and 32 as controls. This choice precedes feature collection, based on the bandwidth-only oracle. Transfer cases are retired service workloads and cannot qualify a service change."
+}

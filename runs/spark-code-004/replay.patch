@@ -1,0 +1,178 @@
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -1078,6 +1078,122 @@
+     swapStreams(ch, src);
+ }
+ 
++// Diagnostic only. Keep real rows on their original rank and never feed replay outputs to the service.
++const replay_capacity = 512;
++const Replay = struct {
++    x: cuda.DeviceBuffer,
++    pick: cuda.DeviceBuffer,
++    wts: cuda.DeviceBuffer,
++    gold: cuda.DeviceBuffer,
++    rows: [4]usize = undefined,
++    requests: usize = 0,
++    n: usize = 0,
++
++    fn init(e: *const Engine) !Replay {
++        const d = e.c.hidden;
++        const s = e.slots();
++        var x = try cuda.DeviceBuffer.alloc(e.d, replay_capacity * d * 2);
++        errdefer x.free();
++        var pick = try cuda.DeviceBuffer.alloc(e.d, replay_capacity * s * 4);
++        errdefer pick.free();
++        var wts = try cuda.DeviceBuffer.alloc(e.d, replay_capacity * s * 4);
++        errdefer wts.free();
++        return .{ .x = x, .pick = pick, .wts = wts, .gold = try cuda.DeviceBuffer.alloc(e.d, replay_capacity * d * 4) };
++    }
++
++    fn release(r: *Replay) void {
++        r.x.free();
++        r.pick.free();
++        r.wts.free();
++        r.gold.free();
++    }
++
++    fn evaluate(r: *Replay, e: *const Engine, ch: *const Chunk, ex: weights.Experts, out: u64, start: usize, n: usize) !void {
++        const d = e.c.hidden;
++        const s = e.slots();
++        const x = r.x.ptr + start * d * 2;
++        const pick = r.pick.ptr + start * s * 4;
++        const wts = r.wts.ptr + start * s * 4;
++        const dst = out + start * d * 4;
++        if (n < exl3_experts.exact_rows)
++            try exl3_experts.decode(e.ex, e.s, ex, ch.xsd, x, d, pick, wts, dst, n, e.c.swiglu_limit)
++        else
++            try exl3_experts.prompt(e.ex, e.s, ex, ch.xs, x, d, pick, wts, dst, n, e.c.swiglu_limit);
++    }
++
++    fn measure(r: *Replay, e: *const Engine, ch: *const Chunk, li: usize) !void {
++        const a = std.heap.page_allocator;
++        const words = r.n * e.c.hidden;
++        var out = try cuda.DeviceBuffer.alloc(e.d, words * 4);
++        defer out.free();
++        const gold = try a.alloc(u32, words);
++        defer a.free(gold);
++        const got = try a.alloc(u32, words);
++        defer a.free(got);
++        try e.s.synchronize();
++        try r.gold.download(0, std.mem.sliceAsBytes(gold));
++        var start_event = try cuda.Event.init(e.d, true);
++        defer start_event.deinit();
++        var stop_event = try cuda.Event.init(e.d, true);
++        defer stop_event.deinit();
++        const ex = e.w.layers[li].experts;
++        // One warmup for each arm. Then six pairs, alternating AB and BA.
++        for (0..7) |rep| {
++            for (0..2) |arm| {
++                const joined = (arm + rep) % 2 == 1;
++                try e.d.check(e.d.api.cuMemsetD8Async(out.ptr, 0xff, words * 4, e.s.handle), "replay clear");
++                try start_event.record(e.s);
++                if (joined) {
++                    try r.evaluate(e, ch, ex, out.ptr, 0, r.n);
++                } else {
++                    var off: usize = 0;
++                    for (r.rows) |n| {
++                        try r.evaluate(e, ch, ex, out.ptr, off, n);
++                        off += n;
++                    }
++                }
++                try stop_event.record(e.s);
++                try stop_event.synchronize();
++                const ms = try cuda.Event.elapsedMs(start_event, stop_event);
++                if (rep == 0) continue;
++                try out.download(0, std.mem.sliceAsBytes(got));
++                var diff: usize = 0;
++                var max_abs: f32 = 0;
++                var nonfinite: usize = 0;
++                for (got, gold) |v, t| {
++                    if (v != t) diff += 1;
++                    const actual: f32 = @bitCast(v);
++                    const wanted: f32 = @bitCast(t);
++                    if (!std.math.isFinite(actual) or !std.math.isFinite(wanted)) {
++                        nonfinite += 1;
++                    } else max_abs = @max(max_abs, @abs(actual - wanted));
++                }
++                std.debug.print("{{\"expert_replay\":true,\"layer\":{d},\"pair\":{d},\"joined\":{},\"rows\":{d},\"ms\":{d:.5},\"words\":{d},\"different\":{d},\"nonfinite\":{d},\"max_abs\":{d:.9}}}\n", .{li, rep, joined, r.n, ms, words, diff, nonfinite, max_abs});
++            }
++        }
++    }
++};
++var replays: [40]?Replay = @splat(null);
++
++fn captureReplay(e: *const Engine, ch: *const Chunk, li: usize) !void {
++    if (li >= replays.len or e.two != null) return error.ReplayShape;
++    if (replays[li] == null) replays[li] = try Replay.init(e);
++    const r = &replays[li].?;
++    if (r.requests >= r.rows.len or r.n + ch.n > replay_capacity) return error.ReplayShape;
++    const widths = [_]usize{e.c.hidden * 2, e.slots() * 4, e.slots() * 4, e.c.hidden * 4};
++    for (widths, [_]u64{r.x.ptr, r.pick.ptr, r.wts.ptr, r.gold.ptr}, [_]u64{ch.x, ch.pick, ch.wts, ch.pm}) |w, dst, src| {
++        try e.d.check(e.d.api.cuMemcpyDtoDAsync_v2(dst + r.n * w, src, ch.n * w, e.s.handle), "capture routed rows");
++    }
++    r.rows[r.requests] = ch.n;
++    r.requests += 1;
++    r.n += ch.n;
++    if (r.requests == r.rows.len) {
++        try r.measure(e, ch, li);
++        r.release();
++        replays[li] = null;
++    }
++}
++
+ /// Model.moe of a prompt chunk: the gate's logits in fp32 (x.float() @ gate_w.float().t(), one cuBLAS GEMM as torch
+ /// issues it), the routing (the shared expert in every row's last slot) and the routed experts: the partial pm [n, D].
+ pub fn moe(e: *const Engine, ch: *Chunk, li: usize) !void {
+@@ -1101,8 +1217,8 @@
+     try routeSpans(e, ch, lay, shared_id, sl, kc);
+     if (e.two) |t| return t.experts(e, ch, lay); // 2D: gate / up here, the intermediate's exchange, down here
+     // routed(): a chunk of fewer than EXACT_ROWS rows takes the decode window's fused path and scratch
+-    if (n < exl3_experts.exact_rows) return exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, ch.x, d, ch.pick, ch.wts, ch.pm, n, c.swiglu_limit);
+-    try exl3_experts.prompt(e.ex, e.s, lay.experts, ch.xs, ch.x, d, ch.pick, ch.wts, ch.pm, n, c.swiglu_limit);
++    if (n < exl3_experts.exact_rows) try exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, ch.x, d, ch.pick, ch.wts, ch.pm, n, c.swiglu_limit) else try exl3_experts.prompt(e.ex, e.s, lay.experts, ch.xs, ch.x, d, ch.pick, ch.wts, ch.pm, n, c.swiglu_limit);
++    try captureReplay(e, ch, li);
+ }
+ 
+ /// The VL routing (Gate.forward's bias = where(image_mask, bias_vl, bias)) as the served build runs it (recording v0's
+--- a/zig/src/families/dsv41/round.zig
++++ b/zig/src/families/dsv41/round.zig
+@@ -406,7 +406,7 @@
+         rd.pf_out = false;
+     }
+ 
+-    pub const max_clocks = 512;
++    pub const max_clocks = 1024;
+     pub const clock_start = 250; // the forward's start
+     pub const clock_wait = 251; // before a stretch: the GPU waiting on the host since the last clock
+     pub const clock_tail = 252; // after a stretch: its work past its last phase
+@@ -746,7 +746,20 @@
+         try tw.catRank(e, ch.xsd.xd, tw.xd_full, R * ch.xsd.slots, tw.gu, 2);
+         try rd.mark(e, .m_x);
+         try exl3_experts2d.decodeDown(e.ex, e.s, lay.experts, ch.xsd, tw.xd_full, rd.pick, rd.mw, rd.pm, R);
+-    } else try exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit);
++    } else {
++        var launches = try exl3_experts.decodeLaunches(lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit);
++        for (&launches) |*l| {
++            const f = switch (l.kernel) {
++                .prep => e.ex.decode_prep,
++                .gate_up => e.ex.cp[l.range][0] orelse return error.MissingKernel,
++                .down => e.ex.cp[l.range][1] orelse return error.MissingKernel,
++            };
++            try cuda.launch.launch(f, l.cfg, e.s, &l.args);
++            try rd.mark(e, switch (l.kernel) {
++                .prep => .expert_prep, .gate_up => .expert_gate_up, .down => .expert_down,
++            });
++        }
++    }
+     // the prefetch behind the experts: the next layer's attention mix and input linears (an Engram layer: the first
+     // 4 MiB of its wkv), after the last layer the head
+     if (li + 1 < e.w.layers.len) {
+@@ -776,7 +789,7 @@
+ /// A round's GPU time by phase (tf-dsv41-lanes --profile 2): a timing event on the main stream at each phase's end,
+ /// the elapsed times read after the round. Eager rounds only (in a graph the events would be captured).
+ pub const PhaseTimer = struct {
+-    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x };
++    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x, expert_prep, expert_gate_up, expert_down };
+     pub const phases = @typeInfo(Phase).@"enum".field_names;
+     const max_marks = 1024;
+     events: []cuda.Event,

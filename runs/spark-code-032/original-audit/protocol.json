@@ -1,0 +1,53 @@
+{
+  "version": "032",
+  "eligible": false,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r32-phases",
+      "prompt": "The notebook says: The pump was primed. The sample turned violet. The bath was drained. Copy exactly the sentence about the sample, including punctuation.",
+      "check": "exact",
+      "expected": "The sample turned violet.",
+      "max_tokens": 128
+    },
+    {
+      "id": "r32-vents",
+      "prompt": "Four vents A, B, C and D have recorded flows 22, 15, 39 and 26. Return only a JSON array of the two vent labels with the smallest flows, smaller first.",
+      "check": "json",
+      "expected": [
+        "B",
+        "A"
+      ],
+      "max_tokens": 128
+    },
+    {
+      "id": "r32-depth",
+      "prompt": "The depths recorded in three wells changed from 30 to 26, 22 to 19, and 34 to 29 cm. Return only a JSON array of the three decreases, in order.",
+      "check": "json",
+      "expected": [
+        4,
+        3,
+        5
+      ],
+      "max_tokens": 128
+    },
+    {
+      "id": "r32-tag",
+      "prompt": "Protocol log: vial 1 had a green tag, vial 2 had a black tag, and vial 3 had an orange tag. What colour was the tag on vial 2? Return only the lowercase colour word.",
+      "check": "exact",
+      "expected": "black",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

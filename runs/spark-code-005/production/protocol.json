@@ -1,0 +1,70 @@
+{
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1,
+    "build": "original"
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "build": "candidate"
+  },
+  "workload": "fixed final audit",
+  "repeats": 4,
+  "tasks": [
+    {
+      "id": "t5-series",
+      "prompt": "Give the multiples of three from 318 to 354 inclusive, in increasing order, separated by commas. Write only the numbers.",
+      "expected": [
+        318,
+        321,
+        324,
+        327,
+        330,
+        333,
+        336,
+        339,
+        342,
+        345,
+        348,
+        351,
+        354
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t5-station",
+      "prompt": "Station Z clocks were checked in order at 06:41, 09:32 and 13:08. Return only a JSON array of these three time strings in their original order.",
+      "expected": [
+        "06:41",
+        "09:32",
+        "13:08"
+      ],
+      "check": "json",
+      "max_tokens": 192
+    },
+    {
+      "id": "t5-observation",
+      "prompt": "Inventory log. The count for component basalt was 64. The count for component slate was 12. The count for component chalk was 39. The count for component mica was 17. The count for component quartz was 51. List the integer counts in the order listed, separated by commas. Output only the numbers. No labels or explanation.",
+      "expected": [
+        64,
+        12,
+        39,
+        17,
+        51
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t5-tag",
+      "prompt": "Print only the identifier between the angle brackets, preserving punctuation and capitalization. <MX9-47B>",
+      "expected": "MX9-47B",
+      "check": "exact",
+      "max_tokens": 192
+    }
+  ]
+}

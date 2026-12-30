@@ -1,0 +1,54 @@
+{
+  "version": "030",
+  "eligible": false,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r30-dry",
+      "prompt": "Four samples were dried. Initial and final masses were (20, 14), (18, 16), (24, 17) and (19, 17) grams. Return only a JSON array of the four mass losses in the given order.",
+      "expected": [
+        6,
+        2,
+        7,
+        2
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r30-solvent",
+      "prompt": "The technician wrote: The chamber was cleaned. The solvent evaporated before weighing. The empty vial was then sealed. Copy exactly the sentence describing the solvent, including punctuation.",
+      "expected": "The solvent evaporated before weighing.",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r30-peak",
+      "prompt": "Measured peak areas for samples L, M, N and P were 34, 59, 17 and 41. Return only a JSON array of the two sample labels with the largest areas, largest first.",
+      "expected": [
+        "M",
+        "P"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r30-colour",
+      "prompt": "Observation at 09:00: amber. Observation at 10:00: blue. Observation at 11:00: clear. What colour was recorded at 10:00? Return only the lowercase colour word.",
+      "expected": "blue",
+      "check": "exact",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

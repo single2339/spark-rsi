@@ -1,0 +1,74 @@
+{
+  "reference": "parent",
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "split": "test",
+  "repeats": 5,
+  "tasks": [
+    {
+      "id": "t17-sequence",
+      "prompt": "List the integers from 432 through 476 inclusive that have the same parity as 432, in ascending order. Return only comma-separated numbers.",
+      "expected": [
+        432,
+        434,
+        436,
+        438,
+        440,
+        442,
+        444,
+        446,
+        448,
+        450,
+        452,
+        454,
+        456,
+        458,
+        460,
+        462,
+        464,
+        466,
+        468,
+        470,
+        472,
+        474,
+        476
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t17-text",
+      "prompt": "Copy the following sentence exactly. Return only the sentence. The operator checked the water level after the pump stopped and wrote the time in the station log.",
+      "expected": "The operator checked the water level after the pump stopped and wrote the time in the station log.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t17-sort",
+      "prompt": "The four recorded samples were 862, 503, 749, 635. List the values in increasing order, separated by commas only.",
+      "expected": [
+        503,
+        635,
+        749,
+        862
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t17-long",
+      "prompt": "Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. Each station used the same instrument to check the incoming supply. The primary gauge was VR-346. Its spare was MH-742. Return only the code of the primary gauge.",
+      "expected": "VR-346",
+      "check": "exact",
+      "max_tokens": 192
+    }
+  ]
+}

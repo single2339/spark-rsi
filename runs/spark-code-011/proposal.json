@@ -1,0 +1,4 @@
+{
+  "round_rows": 20,
+  "hypothesis": "With the frozen checkpoint, four FIFO clients, and exact token/cache gates, a 20-row shared target verifier paired with the compiled demand-adaptive 5/8-position source patch will improve full-burst goodput over the 16-row build by reducing total request rounds and re-reads across rounds, while avoiding the noise-level gain and unsupported routing-projection splitting observed at 24 rows; falsified if mean relative gain versus the 16-row baseline is below the heuristic lower gain floor or if total request rounds do not decrease without a corresponding accepted-token increase."
+}

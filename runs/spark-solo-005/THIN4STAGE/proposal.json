@@ -1,0 +1,24 @@
+{
+  "target": "THIN4STAGE",
+  "hypothesis": "THIN3 and THIN2 both improved tps over baseline (57.758 and 57.652 vs 57.596) with quality True, confirming narrow-row specialization helps; THIN3 slightly better than THIN2, so row-width is not the main lever. The dominant cost is expert_gate_up (~9.6ms/round) and expert_down (~5.8ms/round), both memory-bound weight streams. A 4-stage cp.async ring increases global-memory lookahead for these weight copies, which should reduce stalls on the dominant kernels without changing reduction layout or numerics, preserving greedy-verifier quality.",
+  "patch_sha256": "78165738d0edb224a112c95ca987f65573a344ff0f950e11edabd89e727b5fbd",
+  "source_files": {
+    "zig/src/core/lane_host.zig": "98810e260080b95f7933283c135c0726c07b02a13cf784b47d19bb39a9947c89",
+    "zig/src/core/lanes/backend.zig": "723cf9740bd8b46fc1ef529e3f2a8556e1883835cf4e7fe2567e94b8fb24d378",
+    "zig/src/families/dsv41/draft.zig": "d51fa1ac1e168b8cbfba1464e37710e798140b446506a96f4f0cb7c7e6d80b1f",
+    "zig/src/families/dsv41/exl3_experts.zig": "e589a15683ea4d471d9af281e846a2c2ff4626b273ad7f7ba7916aff5d7b0caf",
+    "zig/src/families/dsv41/lanes.zig": "1d3d3ec623906f220eac9ada62442659b1de22310a913d406f95dfb36cb3d793",
+    "zig/src/families/dsv41/lanes_main.zig": "04154b1f59d1aaa7ffcd146afac858865f1d5db2c9d04e965c99616c51acca2a",
+    "zig/src/families/dsv41/model.zig": "02ed7129952bb80589fe10958d4e583632af6f199162dad1719f5429fc6c7b9f",
+    "zig/src/families/dsv41/prompt.zig": "74c8f0e3795574a701b498807fc7c3a49489f3f8d0abf6b10c26e549c4f6daa2",
+    "zig/src/families/dsv41/tri_norm.zig": "2292637a2c84e5762d664998a0c6bf5045ae6a8e4df5a9a2c6ad385458382f74",
+    "zig/src/native/cuda.zig": "8e86d5c8b2d465b16b5b6871b31c03ec64918f564e8000d8a1984ac17b10ef4b",
+    "zig/src/core/lanes/config.zig": "315f0209aa55aa1c04835ac064fee3871bfb4d818d93e4dd3a3584c39714c05d",
+    "zig/src/core/lanes/engine.zig": "d537f361c451a94ff073fe98886ee6a387154ea7df90d1c2a882af556ca29df5",
+    "zig/src/families/dsv41/round.zig": "00ab6565b2c9d36d06815668be698bb0bea8fc6a00496cceb92c33b87b5c8453",
+    "zig/kernels/cuda/experts_prefill.cu": "81a5ad039d9ecb50fde615ff6963a2930b95481da61acf4db7978bbd70515afd"
+  },
+  "verify_grouped_prefill": true,
+  "parent_sha256": "d4cb7120d1aabdad84ad8352712ecfb4759e21edb19a6ce4c6c05055d6073a10",
+  "child_sha256": "c2ff949f92079d20a0e7374a6217b587e3f58dc818eaaaf5170d7dc1629b42f4"
+}

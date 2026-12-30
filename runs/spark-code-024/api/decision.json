@@ -1,0 +1,46 @@
+{
+  "status": "restored",
+  "recommended": "parent",
+  "train": {
+    "accept": true,
+    "reason": "gain clears floor",
+    "gate_statistic": "paired_mean",
+    "relative_gains": [
+      0.011756493289011072,
+      0.0018971503423279579,
+      -0.06408880256424943,
+      0.08242364180709982
+    ],
+    "mean_gain": 0.007997120718547357,
+    "heuristic_lower_gain": -0.051966840395865126,
+    "minimum_gain": 0.0,
+    "speculative_totals_by_request": {
+      "baseline": {
+        "rounds": 116,
+        "drafted": 528,
+        "accepted": 504,
+        "completion_tokens": 624
+      },
+      "candidate": {
+        "rounds": 116,
+        "drafted": 532,
+        "accepted": 504,
+        "completion_tokens": 624
+      }
+    }
+  },
+  "validation": {
+    "accept": false,
+    "reason": "gain does not clear floor",
+    "gate_statistic": "paired_mean",
+    "relative_gains": [
+      0.0025516185035678873,
+      0.09834101342586266,
+      -0.012907738260162338,
+      -0.10590422664336463
+    ],
+    "mean_gain": -0.004479833243524106,
+    "heuristic_lower_gain": -0.08810499887958591,
+    "minimum_gain": 0.0
+  }
+}

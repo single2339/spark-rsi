@@ -1,0 +1,73 @@
+{
+  "recommended": "035",
+  "deployed": "original",
+  "promote": false,
+  "reason": "With KV cache and DSpark the separate full verifier costs more than the provisional generation saves; its 480 ms also exceeds the 185 ms whole-batch fivefold budget on the same fresh requests.",
+  "fresh_service": {
+    "aggregated_rps": {
+      "original": 4.335264960679506,
+      "035": 5.548424402643679
+    },
+    "ratio": 1.2798351318702383,
+    "fivefold_rps": 21.67632480339753,
+    "paired": {
+      "accept": true,
+      "reason": "gain clears floor",
+      "gate_statistic": "paired_mean",
+      "relative_gains": [
+        0.37119835406533874,
+        0.1498154470469064,
+        0.32037936971042824,
+        0.2980699588322966
+      ],
+      "mean_gain": 0.2848657824137425,
+      "heuristic_lower_gain": 0.18977377228978498,
+      "minimum_gain": 0
+    },
+    "original_and_parent_outputs_exact": true
+  },
+  "source_quality": true,
+  "fresh_stage_times": {
+    "full_ms": [
+      784.837586,
+      776.110107,
+      778.207608
+    ],
+    "thin_ms": [
+      677.372495,
+      678.509734,
+      677.089799
+    ],
+    "dspark_thin_ms": [
+      579.979286,
+      580.334692,
+      576.896777
+    ],
+    "dspark_full_ms": [
+      678.110937,
+      677.27247,
+      676.307289
+    ],
+    "dspark_matches_nospec": true,
+    "verified_prefix_including_eos": [
+      2,
+      8,
+      5,
+      13
+    ],
+    "provisional_lengths": [
+      2,
+      8,
+      5,
+      13
+    ],
+    "needs_fallback": [],
+    "verify_ms": [
+      479.965054,
+      482.102676,
+      480.108543
+    ],
+    "separate_stage_medians_ms": 1157.481038
+  },
+  "final_health": "incremental/fallback/final-health.json"
+}

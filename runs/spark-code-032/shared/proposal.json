@@ -1,0 +1,6 @@
+{
+  "hypothesis": "Prefetching shared gate+up before the router after hc_ffn may hide shared-expert weight latency earlier, but risks evicting router/expert weights needed sooner.",
+  "priority": "Test candidate 1 first: same 8 MiB cap, reorder shared gate+up ahead of router after hc_ffn; candidate 2 second: keep original use-order, raise cap to 16 MiB.",
+  "capacity": "Instrument per-rank actual covered byte ranges (start/end offsets, hit/miss per tensor) for both 8 MiB and 16 MiB caps; watch eviction of router and per-expert weights via cache residency counters, not elapsed time as DRAM proxy.",
+  "reject": "Reject any arm whose six balanced native triplets show non-positive mean within-triplet goodput gain versus parent 023, or whose covered-range trace shows shared weights displacing router/expert lines; choose none if both fail."
+}

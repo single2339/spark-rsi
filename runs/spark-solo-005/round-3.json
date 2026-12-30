@@ -1,0 +1,5 @@
+{
+  "candidate": "THIN4STAGE",
+  "hypothesis": "THIN3 and THIN2 both improved tps over baseline (57.758 and 57.652 vs 57.596) with quality True, confirming narrow-row specialization helps; THIN3 slightly better than THIN2, so row-width is not the main lever. The dominant cost is expert_gate_up (~9.6ms/round) and expert_down (~5.8ms/round), both memory-bound weight streams. A 4-stage cp.async ring increases global-memory lookahead for these weight copies, which should reduce stalls on the dominant kernels without changing reduction layout or numerics, preserving greedy-verifier quality.",
+  "risk": "Higher shared-memory usage from the 4-stage ring may reduce occupancy or force smaller tiles, potentially offsetting lookahead gains; if shared-memory pressure causes spills or limits concurrent blocks, tps could regress below THIN3. Also, benefit is speculative since only 1-4 live rows are active and weight streaming may already be latency-hidden by 3 stages."
+}

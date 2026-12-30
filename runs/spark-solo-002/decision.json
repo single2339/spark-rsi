@@ -1,0 +1,24 @@
+{
+  "candidate": "COST_TABLE",
+  "development_ratio": 1.0097907231979897,
+  "independent_ratio": 0.9893185735509115,
+  "paired_ratios": [
+    0.988095081553296,
+    0.9905411425354286
+  ],
+  "baseline": {
+    "tps": 54.09813514935795,
+    "e2e": 51.242218151970945,
+    "mean_ttft_s": 0.144685673508017,
+    "tokens": 814
+  },
+  "candidate_scores": {
+    "tps": 53.52028989772723,
+    "e2e": 50.76079429467278,
+    "mean_ttft_s": 0.1428366736654425,
+    "tokens": 814
+  },
+  "quality": true,
+  "qualified": false,
+  "reached_2x": false
+}

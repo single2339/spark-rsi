@@ -1,0 +1,6 @@
+{
+  "mechanism": "Compact layer-39 MoE input to the 4 distinct prompt rows (26,56,28,128) before MMA, run same row kernels/coefficient order, then scatter final FFN output back to original row slots.",
+  "precondition": "All KV updates and DSpark taps for layers 37/38/39 already captured; only final FFN output rows are consumed for generation, while joint prefix verification retains all scored rows via full logits path.",
+  "shadow_check": "On both ranks, compare every consumed local FP32 word (compacted vs full-row reference) and full logits where relevant; verify DSpark absorb lengths unchanged.",
+  "stop_condition": "Abort if any FP32 word or logit mismatches, distinct_experts_last_rows != 15, or absorb lengths differ."
+}

@@ -1,0 +1,62 @@
+{
+  "selected": "THIN3",
+  "training": {
+    "THIN3": {
+      "score": {
+        "tps": 57.758449314464606,
+        "e2e": 54.6989422561873,
+        "mean_ttft_s": 0.14569489116709317,
+        "tokens": 2482
+      },
+      "quality": true,
+      "rank_dispatch": {
+        "head": [
+          "rsi solo THIN3 rows=3"
+        ],
+        "worker": [
+          "rsi solo THIN3 rows=3"
+        ]
+      }
+    },
+    "THIN2": {
+      "score": {
+        "tps": 57.652217670714016,
+        "e2e": 54.602641270925055,
+        "mean_ttft_s": 0.14493229627745072,
+        "tokens": 2482
+      },
+      "quality": true,
+      "rank_dispatch": {
+        "head": [
+          "rsi solo THIN2 rows=3"
+        ],
+        "worker": [
+          "rsi solo THIN2 rows=3"
+        ]
+      }
+    },
+    "THIN4STAGE": {
+      "score": {
+        "tps": 57.687921543064576,
+        "e2e": 54.65017272153665,
+        "mean_ttft_s": 0.14488450921877907,
+        "tokens": 2482
+      },
+      "quality": true,
+      "rank_dispatch": {
+        "head": [
+          "rsi solo THIN4STAGE rows=3"
+        ],
+        "worker": [
+          "rsi solo THIN4STAGE rows=3"
+        ]
+      }
+    }
+  },
+  "base": {
+    "tps": 57.595516114641924,
+    "e2e": 54.58461524351355,
+    "mean_ttft_s": 0.14428576382892466,
+    "tokens": 2482
+  }
+}

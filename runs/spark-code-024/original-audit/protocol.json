@@ -1,0 +1,55 @@
+{
+  "version": "023",
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r24-sample",
+      "prompt": "Trial results by vial: teal 11, gray 16, rose 9, blue 13. Which two had the lowest result? Output ONLY a JSON array of their names, smallest first. No Markdown or explanation.",
+      "expected": [
+        "rose",
+        "teal"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r24-extract",
+      "prompt": "Notebook: The chamber was stable at first. Humidity rose after the valve opened. The logger stopped at noon. Copy exactly the full sentence identifying a change and its trigger. Include its punctuation and return only that sentence.",
+      "expected": "Humidity rose after the valve opened.",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r24-control",
+      "prompt": "Test A used copper at 3 bar, B used steel at 3 bar, and C used steel at 5 bar. Which two isolate pressure at fixed material? Output ONLY a JSON array of their labels in alphabetical order. No Markdown or explanation.",
+      "expected": [
+        "B",
+        "C"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r24-analysis",
+      "prompt": "Before treatment, recorded counts were 5, 12 and 15. After treatment, they were 9, 15 and 21. Output ONLY the three increases as a JSON array of integers in the same order. No calculations or Markdown.",
+      "expected": [
+        4,
+        3,
+        6
+      ],
+      "check": "json",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

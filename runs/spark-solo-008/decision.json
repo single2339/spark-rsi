@@ -1,0 +1,74 @@
+{
+  "selected": "SHUFFLE",
+  "qualified": false,
+  "quality": true,
+  "scores": {
+    "A": {
+      "tps": 55.46948123340964,
+      "e2e": 52.98579821714105,
+      "tokens": 1728
+    },
+    "B": {
+      "tps": 55.362737793764055,
+      "e2e": 52.899032613569325,
+      "tokens": 1728
+    }
+  },
+  "verification": {
+    "A": {
+      "rounds": 481,
+      "target_forward_ms": 30.1,
+      "step_ms": 33.63,
+      "tokens": 864,
+      "drafted": 760,
+      "accepted": 381,
+      "forward_mean_ms": 30.103341176715176,
+      "forward_p50_ms": 28.854415,
+      "forward_p95_ms": 37.266714,
+      "commit_hist": {
+        "3": 65,
+        "1": 221,
+        "4": 26,
+        "2": 169
+      },
+      "per_round": 1.7837837837837838,
+      "moe_ms": 13.957,
+      "verify_wall": {
+        "rounds": 481,
+        "mean_ms": 30.69499729106029,
+        "p50_ms": 29.372098,
+        "p95_ms": 37.898118
+      }
+    },
+    "B": {
+      "rounds": 481,
+      "target_forward_ms": 30.11,
+      "step_ms": 33.66,
+      "tokens": 864,
+      "drafted": 760,
+      "accepted": 381,
+      "forward_mean_ms": 30.110814444906445,
+      "forward_p50_ms": 28.843521,
+      "forward_p95_ms": 37.196723,
+      "commit_hist": {
+        "3": 65,
+        "1": 221,
+        "4": 26,
+        "2": 169
+      },
+      "per_round": 1.7837837837837838,
+      "moe_ms": 14.006,
+      "verify_wall": {
+        "rounds": 481,
+        "mean_ms": 30.371679386694385,
+        "p50_ms": 29.225397,
+        "p95_ms": 37.677
+      }
+    }
+  },
+  "pairs": [
+    0.998959279048856,
+    0.9971948790977955
+  ],
+  "reached_120": false
+}

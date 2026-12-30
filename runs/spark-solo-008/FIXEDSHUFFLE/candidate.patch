@@ -1,0 +1,1469 @@
+--- a/zig/kernels/cuda/experts_prefill.cu
++++ b/zig/kernels/cuda/experts_prefill.cu
+@@ -155,3 +155,611 @@
+     const __nv_bfloat16*, int, int, const uint4*, int, int, const int*, const int*, const int*, void*, int, float);
+ TF_PREFILL(1)
+ TF_PREFILL(3)
++
++// Gate/up decode specialization derived from TensorFold experts_grouped.cuh.
++// After ExLlamaV3, MIT, Copyright (c) 2025 Turboderp.
++#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ == 1210
++#include <cuda_fp16.h>
++namespace tf_solo_gate {
++// Two codebook values (CB 0 3inst, 1 mcg, 2 mul1) as a half2, bit-identical to ExLlamaV3's decode_3inst_2<cb>.
++template <int CB>
++__device__ __forceinline__ uint32_t cb_pair(uint32_t s0, uint32_t s1) {
++    if constexpr (CB == 2) {
++        const uint32_t x0 = s0 * 0x83DCD12Du, x1 = s1 * 0x83DCD12Du;
++        const uint32_t sum0 = __dp4a(x0, 0x01010101u, 0x6400u);
++        const uint32_t sum1 = __dp4a(x1, 0x01010101u, 0x6400u);
++        const uint32_t hv = __byte_perm(sum0, sum1, 0x5410);
++        half2 h = *reinterpret_cast<const half2*>(&hv);
++        half2 r = __hfma2(h, __half2half2(__ushort_as_half(0x1eee)), __half2half2(__ushort_as_half(0xc931)));
++        return *reinterpret_cast<uint32_t*>(&r);
++    } else {
++        uint32_t x0, x1;
++        if constexpr (CB == 1) {
++            x0 = s0 * 0xCBAC1FEDu;
++            x1 = s1 * 0xCBAC1FEDu;
++        } else {
++            x0 = s0 * 89226354u + 64248484u;
++            x1 = s1 * 89226354u + 64248484u;
++        }
++        x0 = (x0 & 0x8FFF8FFFu) ^ 0x3B603B60u;
++        x1 = (x1 & 0x8FFF8FFFu) ^ 0x3B603B60u;
++        uint32_t lo = __byte_perm(x0, x1, 0x5410);
++        uint32_t hi = __byte_perm(x0, x1, 0x7632);
++        half2 r = __hadd2(*reinterpret_cast<half2*>(&lo), *reinterpret_cast<half2*>(&hi));
++        return *reinterpret_cast<uint32_t*>(&r);
++    }
++}
++
++// K2 half-bits a value: a tile is 4 * K2 words; a lane's eight windows fall in NG runs of GV within two words.
++template <int K2>
++struct Fmt {
++    static constexpr int TW = 4 * K2;
++    static constexpr int LW = (TW + 31) / 32;
++    // windows sharing one 64-bit merge (tests/cuda/test_exl3_experts.py checks every K2)
++    static constexpr int GV = (K2 >= 13) ? 2 : ((K2 == 7 || (K2 >= 9 && K2 <= 12) || K2 == 16) ? 4 : 8);
++    static constexpr int NG = 8 / GV;
++    __host__ __device__ static constexpr int end(int p) { return (p >> 1) * K2 + ((p & 1) ? K2 : (K2 >> 1)); }
++    // right shift of window j of a run (run starts at an even position) relative to the run's last window
++    __host__ __device__ static constexpr int off(int j) { return end(GV - 1) - end(j); }
++};
++
++template <int K2>
++struct LaneMap {
++    int hi[Fmt<K2>::NG], lo[Fmt<K2>::NG], sh[Fmt<K2>::NG];
++    __device__ __forceinline__ explicit LaneMap(int lane) {
++        constexpr int TW = Fmt<K2>::TW, GV = Fmt<K2>::GV;
++#pragma unroll
++        for (int g = 0; g < Fmt<K2>::NG; ++g) {
++            const int last_end = Fmt<K2>::end(8 * lane + g * GV + GV - 1) + 128 * K2;
++            const int hr = (last_end - 1) >> 5;
++            hi[g] = hr % TW;
++            lo[g] = (hr + TW - 1) % TW;
++            sh[g] = (hr + 1) * 32 - last_end;
++        }
++    }
++};
++
++template <int LW>
++__device__ __forceinline__ uint32_t fetch(const uint32_t (&w)[LW], int idx) {
++    if constexpr (LW == 1) {
++        return __shfl_sync(0xffffffffu, w[0], idx);
++    } else {
++        const uint32_t a = __shfl_sync(0xffffffffu, w[0], idx & 31);
++        const uint32_t b = __shfl_sync(0xffffffffu, w[1], idx & 31);
++        return idx < 32 ? a : b;
++    }
++}
++
++// This lane's eight values of a tile as the B fragments of its two n8 halves.
++template <int CB, int K2>
++__device__ __forceinline__ void decode_tile(const uint32_t (&w)[Fmt<K2>::LW], const LaneMap<K2>& m, int lane,
++                                            uint32_t (&b0)[2], uint32_t (&b1)[2]) {
++    uint32_t st[8];
++    if constexpr (K2 == 8) {
++        // 4 bits: lane L's windows are exactly words L-1 and L (the GLM kernel's decode)
++        const uint32_t p = __shfl_sync(0xffffffffu, w[0], (lane + 31) & 31);
++        const uint32_t s = __funnelshift_r(w[0], p, 20);
++        st[0] = (s >> 8) & 0xffffu;
++        st[1] = (s >> 4) & 0xffffu;
++        st[2] = s & 0xffffu;
++        st[3] = w[0] >> 16;
++        st[4] = (w[0] >> 12) & 0xffffu;
++        st[5] = (w[0] >> 8) & 0xffffu;
++        st[6] = (w[0] >> 4) & 0xffffu;
++        st[7] = w[0] & 0xffffu;
++    } else {
++        constexpr int GV = Fmt<K2>::GV, NG = Fmt<K2>::NG;
++#pragma unroll
++        for (int g = 0; g < NG; ++g) {
++            const uint32_t whi = fetch<Fmt<K2>::LW>(w, m.hi[g]);
++            const uint32_t wlo = fetch<Fmt<K2>::LW>(w, m.lo[g]);
++            const uint64_t mm = ((((uint64_t)wlo) << 32) | whi) >> m.sh[g];
++#pragma unroll
++            for (int j = 0; j < GV; ++j) st[g * GV + j] = (uint32_t)(mm >> Fmt<K2>::off(j)) & 0xffffu;
++        }
++    }
++    b0[0] = cb_pair<CB>(st[0], st[1]);
++    b0[1] = cb_pair<CB>(st[2], st[3]);
++    b1[0] = cb_pair<CB>(st[4], st[5]);
++    b1[1] = cb_pair<CB>(st[6], st[7]);
++}
++
++__device__ __forceinline__ void mma16816(float (&d)[4], const uint32_t (&a)[4], const uint32_t (&b)[2]) {
++    asm volatile("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
++                 "{%0,%1,%2,%3};\n"
++                 : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3])
++                 : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b[0]), "r"(b[1]));
++}
++
++__device__ __forceinline__ uint32_t load_pair(const half* x, bool ok) {
++    return ok ? *reinterpret_cast<const uint32_t*>(x) : 0u;
++}
++
++__device__ __forceinline__ void cp_async16(void* smem, const void* gmem, bool ok) {
++    const unsigned s = (unsigned)__cvta_generic_to_shared(smem);
++    asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;\n" ::"r"(s), "l"(gmem), "r"(ok ? 16 : 0));
++}
++__device__ __forceinline__ void cp_async_commit() { asm volatile("cp.async.commit_group;\n" ::); }
++template <int N_>
++__device__ __forceinline__ void cp_async_wait() { asm volatile("cp.async.wait_group %0;\n" ::"n"(N_)); }
++
++constexpr float EPI_HAD = 0.08838834764831845f;      // 1 / sqrt(128)
++
++// programmatic dependent launch (sm_90+): wait for the grid this one depends on (its writes visible), or let the next
++// grid start; both return at once when the launch carries no programmatic dependency
++__device__ __forceinline__ void pdl_wait() { asm volatile("griddepcontrol.wait;\n" ::: "memory"); }
++__device__ __forceinline__ void pdl_launch() { asm volatile("griddepcontrol.launch_dependents;\n" ::: "memory"); }
++__device__ __forceinline__ int ld_acquire(const int* p) {
++    int v;
++    asm volatile("ld.acquire.gpu.global.b32 %0, [%1];\n" : "=r"(v) : "l"(p) : "memory");
++    return v;
++}
++__device__ __forceinline__ void st_release(int* p, int v) {
++    asm volatile("st.release.gpu.global.b32 [%0], %1;\n" ::"l"(p), "r"(v) : "memory");
++}
++__device__ __forceinline__ uint32_t load_pair_cg(const half* x, bool ok) {
++    return ok ? __ldcg(reinterpret_cast<const unsigned int*>(x)) : 0u;
++}
++
++// experts.cu's fwht128 (the epilogues' Walsh-Hadamard transform), the same butterflies in the same order
++__device__ __forceinline__ void epi_fwht128(float (&v)[4], int lane) {
++    float a = v[0] + v[1], b = v[0] - v[1], c = v[2] + v[3], d = v[2] - v[3];
++    v[0] = a + c; v[1] = b + d; v[2] = a - c; v[3] = b - d;
++#pragma unroll
++    for (int m = 1; m < 32; m <<= 1) {
++#pragma unroll
++        for (int j = 0; j < 4; ++j) {
++            float o = __shfl_xor_sync(0xffffffffu, v[j], m);
++            v[j] = (lane & m) ? o - v[j] : v[j] + o;
++        }
++    }
++}
++
++__device__ __forceinline__ float epi_bf16r(float x) { return __bfloat162float(__float2bfloat16_rn(x)); }
++
++struct DecodeEpi {
++    const int* pick = nullptr;    // [P] the window's picks (rows x slots); picks < 0 or >= E are not routed
++    int E = 0;
++    // EPI 1: Xd [P, N] = fp16((SwiGLU(H (gate, up sums) * svh) * suh_d) H) of each member row
++    const half* svh_g = nullptr;
++    const half* svh_u = nullptr;
++    const half* suh_d = nullptr;
++    half* xd = nullptr;
++    float limit = 0.f;
++    int act_mode = 1;
++    // EPI 2: y [P, N] = (H sum) * svh_d of each member row; with wts, out [rows, N] = the slots' wts-weighted y in slot
++    // order (+ add, last); store_y: a non-routed slot adds its y (the caller's), else 0
++    const half* svh_d = nullptr;
++    float* y = nullptr;
++    const float* wts = nullptr;
++    const float* add = nullptr;
++    float* out = nullptr;
++    int store_y = 1;
++    int* cnt = nullptr;           // zeroed: EPI 1 [expert places x N / 128], EPI 2 [rows x N / 128]
++    // with ready: EPI 2 waits for its own expert's Xd (ready[u] == *epoch) instead of the whole gate/up grid; EPI 1's
++    // program that runs an expert's last 128-column epilogue publishes it (ready_cnt counts them, reset by the last)
++    int* ready = nullptr;
++    int* ready_cnt = nullptr;
++    const int* epoch = nullptr;   // this launch's number (decode_prep adds one)
++    // the dead fp32 scratch leaves L2 unwritten (discard.global.L2): EPI 1 the gate/up partials Z an epilogue has
++    // summed, EPI 2 (with wts) the per-slot outputs y a row's combine has added (nothing reads either afterwards)
++    int discard = 0;
++};
++
++template <int CB, int K2, int NT, int S, int SW, bool WAIT>
++__device__ __forceinline__ void warp_tiles_cp(const uint32_t* __restrict__ T, int NTILES, int kt0, int nkt, int nt0,
++                                              const half* x0, const half* x1, bool ok0, bool ok1, int lane,
++                                              uint32_t* __restrict__ ring, float (&acc)[NT][2][4],
++                                              const int* ready_u, int epoch_v) {
++    constexpr int TW = Fmt<K2>::TW, LW = Fmt<K2>::LW;
++    constexpr int NV = NT * TW / 4;                       // 16-byte chunks of a step's NT tiles (contiguous)
++    constexpr int VPL = (NV + 31) / 32;
++    static_assert(NT * TW <= SW, "a stage holds a step's tiles");
++    const LaneMap<K2> map(lane);
++    const size_t kstride = (size_t)NTILES * TW;
++    const uint32_t* tp = T + ((size_t)kt0 * NTILES + nt0) * TW;
++    auto issue = [&](int it) {
++        uint32_t* dst = ring + (it % S) * SW;
++        const uint32_t* src = tp + (size_t)it * kstride;
++#pragma unroll
++        for (int v = 0; v < VPL; ++v) {
++            const int c = v * 32 + lane;
++            if ((NV % 32) == 0 || c < NV) cp_async16(dst + 4 * c, src + 4 * c, true);
++        }
++    };
++#pragma unroll
++    for (int d = 0; d < S - 1; ++d) {
++        if (d < nkt) issue(d);
++        cp_async_commit();
++    }
++    if constexpr (WAIT) {
++        // the trellis does not depend on the gate/up grid, the rows do
++        if (ready_u != nullptr) {
++            // this expert's rows are complete once its gate/up epilogues have published them (the rest of the gate/up
++            // grid may still run); the rows are then read from L2
++            if (lane == 0)
++                while (ld_acquire(ready_u) != epoch_v) __nanosleep(128);
++            __syncwarp();
++        } else {
++            pdl_wait();
++        }
++    }
++    auto lp = [](const half* p, bool ok) { return WAIT ? load_pair_cg(p, ok) : load_pair(p, ok); };
++    uint32_t an[4] = {lp(x0 + kt0 * 16, ok0), lp(x1 + kt0 * 16, ok1), lp(x0 + kt0 * 16 + 8, ok0),
++                      lp(x1 + kt0 * 16 + 8, ok1)};
++    for (int it = 0; it < nkt; ++it) {
++        if (it + S - 1 < nkt) issue(it + S - 1);
++        cp_async_commit();
++        cp_async_wait<S - 1>();                           // this step's copies (this lane's) are done
++        __syncwarp();                                     // ... and every lane's are visible
++        const uint32_t* st = ring + (it % S) * SW + lane;
++        uint32_t w[NT][LW];
++#pragma unroll
++        for (int i = 0; i < NT; ++i)
++#pragma unroll
++            for (int l = 0; l < LW; ++l) w[i][l] = ((TW % 32) == 0 || l * 32 + lane < TW) ? st[i * TW + l * 32] : 0u;
++        __syncwarp();                                     // the stage is read before a later step refills it
++        const uint32_t a[4] = {an[0], an[1], an[2], an[3]};
++        if (it + 1 < nkt) {
++            const int k = (kt0 + it + 1) * 16;
++            an[0] = lp(x0 + k, ok0);
++            an[1] = lp(x1 + k, ok1);
++            an[2] = lp(x0 + k + 8, ok0);
++            an[3] = lp(x1 + k + 8, ok1);
++        }
++#pragma unroll
++        for (int i = 0; i < NT; ++i) {
++            uint32_t b0[2], b1[2];
++            decode_tile<CB, K2>(w[i], map, lane, b0, b1);
++            mma16816(acc[i][0], a, b0);
++            mma16816(acc[i][1], a, b1);
++        }
++    }
++}
++
++static_assert(sizeof(DecodeEpi) == 144);
++extern "C" __global__ void __launch_bounds__(128, 4) tf_solo_gate_up(
++    const half* __restrict__ X0, const half* __restrict__ X1, const int64_t* __restrict__ TP0,
++    const int64_t* __restrict__ TP1, const int* __restrict__ K2_0, const int* __restrict__ K2_1,
++    const int* __restrict__ uids, const int* __restrict__ ucount, const int* __restrict__ members,
++    float* __restrict__ Z, int, int, int P, int, int maxm, int, const DecodeEpi ep) {
++    constexpr int CB=2, NT=8, W=4, S=2, LO=2, HI=10, EPI=1;
++    constexpr int K=5120, N=1152, SK=4, slots=7;
++    static_assert(EPI == 0 || NT * 16 == 128, "the epilogues work on the 128-column blocks of a program");
++    constexpr int SW = NT * 4 * HI;                       // words a stage: NT tiles of the launch's widest trellis
++    constexpr int RING = W * S * SW;
++    constexpr int RR = 4;                                 // rows a pass of the warps' reduction (two passes)
++    constexpr int RED = W * RR * NT * 16;
++    __shared__ __align__(16) uint32_t smem[RING > RED ? RING : RED];
++    __shared__ int rows_sh[16];
++    __shared__ int last_sh;
++    // expert-major order, the last expert place (the largest id: the shared expert) first
++    constexpr int MT = 1;
++    constexpr int NY = N / 128, NZ = 2 * SK;
++    const int lin = blockIdx.x + gridDim.x * (blockIdx.y + NY * blockIdx.z);
++    const int ur = lin / (NY * NZ), rem = lin % (NY * NZ);
++    if constexpr (EPI == 1) {
++        pdl_wait();                                       // the grouping and the rotated rows (decode_prep)
++        pdl_launch();                                     // down's programs may take the SMs this grid frees
++    }
++    const int nu = ucount[0];
++    if (ur >= nu) return;
++    const int u = nu - 1 - ur, by = rem % NY, bz = rem / NY;
++    const int mtile = bz % MT;
++    const int split = (bz / MT) % SK;
++    const int mat = bz / MT / SK;
++    const half* X = mat ? X1 : X0;
++    const int e = uids[u];
++    const uint32_t* T = reinterpret_cast<const uint32_t*>(mat ? TP1[e] : TP0[e]);
++    const int k2 = mat ? K2_1[e] : K2_0[e];
++    const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
++    const int g = lane >> 2, t = lane & 3;
++    const int KT = K >> 4, NTILES = N >> 4;
++
++    if (threadIdx.x < 16) {
++        const int m = mtile * 16 + threadIdx.x;
++        const int code = m < maxm ? members[u * maxm + m] : -1;
++        rows_sh[threadIdx.x] = code >= 0 ? (code >> 5) * slots + (code & 31) : -1;
++    }
++    // EPI 1: the expert's member count (members are a prefix; maxm <= the block's threads)
++    int cu = 0;
++    if constexpr (EPI == 1) cu = __syncthreads_count(threadIdx.x < maxm && members[u * maxm + threadIdx.x] >= 0);
++    else __syncthreads();
++    if (rows_sh[0] < 0) return;                           // members come first, so this tile is empty
++    const int r0 = rows_sh[g], r1 = -1;
++    const half* x0 = X + (size_t)(r0 < 0 ? 0 : r0) * K + 2 * t;
++    const half* x1 = X + (size_t)(r1 < 0 ? 0 : r1) * K + 2 * t;
++
++    const int per_split = KT / SK, per_warp = per_split / W;
++    const int kt0 = split * per_split + warp * per_warp;
++    const int nt0 = by * NT;
++    uint32_t* ring = smem + warp * S * SW;
++    const int* ready_u = (EPI == 2 && ep.ready != nullptr) ? ep.ready + u : nullptr;
++    const int epoch_v = (EPI == 2 && ep.ready != nullptr) ? *ep.epoch : 0;
++
++    float acc[NT][2][4];
++#pragma unroll
++    for (int i = 0; i < NT; ++i)
++#pragma unroll
++        for (int h = 0; h < 2; ++h)
++#pragma unroll
++            for (int c = 0; c < 4; ++c) acc[i][h][c] = 0.f;
++
++    switch (k2) {
++#define TF_EXL3X_CASE(K2_)                                                                                      \
++    case K2_:                                                                                                   \
++        if constexpr (K2_ >= LO && K2_ <= HI)                                                                   \
++            warp_tiles_cp<CB, K2_, NT, S, SW, EPI == 2>(T, NTILES, kt0, per_warp, nt0, x0, x1, r0 >= 0, r1 >= 0,  \
++                                                        lane, ring, acc, ready_u, epoch_v);                     \
++        else                                                                                                    \
++            __trap();                                                                                           \
++        break;
++        TF_EXL3X_CASE(2)
++        TF_EXL3X_CASE(3)
++        TF_EXL3X_CASE(4)
++        TF_EXL3X_CASE(5)
++        TF_EXL3X_CASE(6)
++        TF_EXL3X_CASE(7)
++        TF_EXL3X_CASE(8)
++        TF_EXL3X_CASE(9)
++        TF_EXL3X_CASE(10)
++        TF_EXL3X_CASE(11)
++        TF_EXL3X_CASE(12)
++        TF_EXL3X_CASE(13)
++        TF_EXL3X_CASE(14)
++        TF_EXL3X_CASE(15)
++        TF_EXL3X_CASE(16)
++#undef TF_EXL3X_CASE
++        default:
++            __trap();
++    }
++    cp_async_wait<0>();
++    __syncthreads();                                      // every warp is done with its ring: it becomes red
++
++    // warps' partial sums through shared memory, added in warp order (grouped_kernel's reduction): rows 0-7, then rows
++    // 8-15 when the tile has them (half grouped_kernel's shared memory, the same sums)
++    float (*red)[RR][NT * 16] = reinterpret_cast<float (*)[RR][NT * 16]>(smem);
++#pragma unroll
++    for (int hp = 0; hp < 1; ++hp) {
++#pragma unroll
++        for (int i = 0; i < NT; ++i)
++#pragma unroll
++            for (int h = 0; h < 2; ++h) {
++                const int col = i * 16 + h * 8 + 2 * t;
++                if (g < RR) red[warp][g][col] = acc[i][h][2 * hp];         // row g (pass 0) or g + 8 (pass 1)
++                if (g < RR) red[warp][g][col + 1] = acc[i][h][2 * hp + 1];
++            }
++        __syncthreads();
++        if constexpr (EPI != 2) {
++            for (int idx = threadIdx.x; idx < RR * NT * 16; idx += W * 32) {
++                const int row = idx / (NT * 16), col = idx % (NT * 16);
++                const int r = rows_sh[row + RR * hp];
++                if (r < 0) continue;
++                float s = red[0][row][col];
++#pragma unroll
++                for (int w = 1; w < W; ++w) s += red[w][row][col];
++                Z[(((size_t)mat * SK + split) * P + r) * N + nt0 * 16 + col] = s;
++            }
++        }
++
++    }
++    if constexpr (EPI == 1) {
++        // the program completing this (expert, column block) runs the gate/up epilogue for the expert's rows there
++        __threadfence();
++        __syncthreads();
++        if (threadIdx.x == 0) {
++            const int target = (NZ / MT) * ((cu + 15) / 16);         // mats x splits programs a live member tile
++            int* c = ep.cnt + u * NY + by;
++            const int before = atomicAdd(c, 1);
++            last_sh = before == target - 1;
++            if (last_sh) *c = 0;
++        }
++        __syncthreads();
++        if (!last_sh) return;
++        __threadfence();
++        const int n = by * 128 + 4 * lane;
++        for (int m = warp; m < cu; m += W) {
++            const int code = members[u * maxm + m];
++            const int p = (code >> 5) * slots + (code & 31);
++            float gv[4], uv[4];
++#pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                float sg = 0.f, su = 0.f;
++                for (int s = 0; s < SK; ++s) {
++                    sg += __ldcg(Z + ((size_t)(0 * SK + s) * P + p) * N + n + j);
++                    su += __ldcg(Z + ((size_t)(1 * SK + s) * P + p) * N + n + j);
++                }
++                gv[j] = sg;
++                uv[j] = su;
++            }
++            epi_fwht128(gv, lane);
++            epi_fwht128(uv, lane);
++            float v[4];
++#pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                float act;
++                if (ep.act_mode == 0) {
++                    float gg = fminf(epi_bf16r(gv[j] * EPI_HAD * __half2float(ep.svh_g[(size_t)e * N + n + j])),
++                                     ep.limit);
++                    float uu = fminf(fmaxf(epi_bf16r(uv[j] * EPI_HAD * __half2float(ep.svh_u[(size_t)e * N + n + j])),
++                                           -ep.limit), ep.limit);
++                    act = epi_bf16r(epi_bf16r(gg / (1.f + expf(-gg))) * uu);
++                } else {
++                    float gg = fminf(gv[j] * EPI_HAD * __half2float(ep.svh_g[(size_t)e * N + n + j]), ep.limit);
++                    float uu = fminf(fmaxf(uv[j] * EPI_HAD * __half2float(ep.svh_u[(size_t)e * N + n + j]), -ep.limit),
++                                     ep.limit);
++                    act = gg / (1.f + expf(-gg)) * uu;
++                }
++                v[j] = act * __half2float(ep.suh_d[(size_t)e * N + n + j]);
++            }
++            epi_fwht128(v, lane);
++            half* o = ep.xd + (size_t)p * N + n;
++#pragma unroll
++            for (int j = 0; j < 4; ++j) o[j] = __float2half_rn(v[j] * EPI_HAD);
++            if (ep.discard) {
++                // this member's gate/up partials of the column block (2 mats x SK splits x 512 bytes, 128-byte
++                // aligned: N a multiple of 128), summed above by this warp alone, are dead: drop their L2 lines
++                __syncwarp();
++                if (lane < 8 * SK) {
++                    const int ms = lane >> 2, c = (lane & 3) * 32;           // (mat, split) = ms / SK, ms % SK
++                    const float* zl = Z + ((size_t)ms * P + p) * N + by * 128 + c;
++                    asm volatile("discard.global.L2 [%0], 128;" ::"l"(zl) : "memory");
++                }
++            }
++        }
++        if (ep.ready != nullptr) {
++            // the expert's last column block: publish its rows to down's programs (they wait on ready[u])
++            __threadfence();
++            __syncthreads();
++            if (threadIdx.x == 0) last_sh = atomicAdd(ep.ready_cnt + u, 1) == NY - 1;
++            __syncthreads();
++            if (ep.discard && (K & 63) == 0) {
++                // every gate/up program of this expert has read its members' rotated input rows (each arrived at its
++                // block's counter after its k tiles; every block's epilogue has run): those fp16 rows (decode_prep's,
++                // 128-byte aligned) belong to this expert alone and are dead, so their L2 lines go unwritten (before
++                // the release below, so nothing after it can see them dropped)
++                if (last_sh) {
++                    const int lpm = K >> 6;                  // 128-byte lines of a row
++                    for (int i = threadIdx.x; i < cu * 2 * lpm; i += W * 32) {
++                        const int m = i / (2 * lpm), mat = (i / lpm) & 1, l = i % lpm;
++                        const int code = members[u * maxm + m];
++                        const int p = (code >> 5) * slots + (code & 31);
++                        const half* xl = (mat ? X1 : X0) + (size_t)p * K + l * 64;
++                        asm volatile("discard.global.L2 [%0], 128;" ::"l"(xl) : "memory");
++                    }
++                }
++            }
++            __syncthreads();
++            if (threadIdx.x == 0 && last_sh) {
++                ep.ready_cnt[u] = 0;
++                __threadfence();
++                st_release(ep.ready + u, *ep.epoch);
++            }
++        }
++    }
++}
++
++}
++#endif
++
++#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ == 1210
++#define TF_BIT_RANK 0
++// TensorFold EXL3 device code from the installed Spark checkout.
++#include <cuda_fp16.h>
++#include <cuda_bf16.h>
++namespace tf_small_prep {
++constexpr float HAD_SCALE = 0.08838834764831845f;
++// Walsh-Hadamard transform of 128 values, 4 a lane, fixed butterfly order (strides 1, 2 in registers, 4..64 across lanes).
++__device__ __forceinline__ void fwht128(float (&v)[4], int lane) {
++    float a = v[0] + v[1], b = v[0] - v[1], c = v[2] + v[3], d = v[2] - v[3];
++    v[0] = a + c; v[1] = b + d; v[2] = a - c; v[3] = b - d;
++#pragma unroll
++    for (int m = 1; m < 32; m <<= 1) {
++#pragma unroll
++        for (int j = 0; j < 4; ++j) {
++            float o = __shfl_xor_sync(0xffffffffu, v[j], m);
++            v[j] = (lane & m) ? o - v[j] : v[j] + o;
++        }
++    }
++}
++
++template <typename T> __device__ __forceinline__ float to_f(T v);
++template <> __device__ __forceinline__ float to_f<__nv_bfloat16>(__nv_bfloat16 v) { return __bfloat162float(v); }
++template <> __device__ __forceinline__ float to_f<half>(half v) { return __half2float(v); }
++
++constexpr int PREP_THREADS = 256;
++
++using TIN = __nv_bfloat16;
++extern "C" __global__ void __launch_bounds__(PREP_THREADS) tf_small_prep_kernel(
++    const TIN* __restrict__ x, int x_stride, const int* __restrict__ pick, const half* __restrict__ suh0,
++    const half* __restrict__ suh1, half* __restrict__ out0, half* __restrict__ out1, int, int, int, int R,
++    int* __restrict__ uids, int* __restrict__ ucount, int* __restrict__ members, int maxm,
++    const float* __restrict__ wts, const float* __restrict__ y, const float* __restrict__ add, float* __restrict__ out,
++    int D, int store_y, int* __restrict__ epoch) {
++    constexpr int K=5120, slots=7, E=385;
++    const int n = R * slots;
++    asm volatile("griddepcontrol.launch_dependents;\n" ::: "memory");   // gate/up (it waits for this grid's end)
++    if (blockIdx.x == 0 && threadIdx.x == 0 && epoch != nullptr) epoch[0] += 1;     // this launch's number
++    if (blockIdx.x == 0) {
++// Up to four rows of seven routed slots. Keep expert IDs in ascending order.
++        __shared__ unsigned routed_mask;
++        if (threadIdx.x < 32) {
++            const int lane = threadIdx.x;
++            const int id = lane < n ? pick[lane] : -1;
++            const bool valid = lane < n && (unsigned)id < (unsigned)E;
++            const unsigned mask = __ballot_sync(0xffffffffu, valid);
++            const unsigned equal = __match_any_sync(0xffffffffu, id);
++            const int pos = __popc(equal & ((1u << lane) - 1));
++            const unsigned leaders = __ballot_sync(0xffffffffu, valid && pos == 0);
++            int place = 0;
++#if TF_BIT_RANK
++            unsigned same = leaders, smaller = 0;
++#pragma unroll
++            for (int bit = 8; bit >= 0; --bit) {
++                const bool one = ((unsigned)id >> bit) & 1u;
++                const unsigned ones = __ballot_sync(0xffffffffu, one);
++                if (one) smaller |= same & ~ones;
++                same &= one ? ones : ~ones;
++            }
++            place = __popc(smaller);
++#else
++            for (unsigned todo = leaders; todo; todo &= todo - 1) {
++                const int other = __shfl_sync(0xffffffffu, id, __ffs(todo) - 1);
++                place += other < id;
++            }
++#endif
++            if (valid) {
++                if (pos < maxm) members[place * maxm + pos] = lane / slots * 32 + lane % slots;
++                if (pos == 0) {
++                    uids[place] = id;
++                    for (int k = __popc(equal); k < maxm; ++k) members[place * maxm + k] = -1;
++                }
++            }
++            if (lane == 0) {
++                *ucount = __popc(leaders);
++                routed_mask = mask;
++            }
++        }
++        __syncthreads();
++        if (wts == nullptr) return;
++        for (int r = 0; r < R; ++r) {
++            if ((routed_mask >> (r * slots)) & ((1u << slots) - 1)) continue;
++            for (int d = threadIdx.x * 4; d < D; d += PREP_THREADS * 4) {
++                float acc[4] = {0.f, 0.f, 0.f, 0.f};
++                for (int q = 0; q < slots; ++q) {
++                    const float w = wts[r * slots + q];
++#pragma unroll
++                    for (int j = 0; j < 4; ++j)
++                        acc[j] = fmaf(w, store_y ? y[((size_t)r * slots + q) * D + d + j] : 0.f, acc[j]);
++                }
++#pragma unroll
++                for (int j = 0; j < 4; ++j)
++                    out[(size_t)r * D + d + j] = add ? __fadd_rn(acc[j], add[(size_t)r * D + d + j]) : acc[j];
++            }
++        }
++        return;
++    }
++    // rot_in_kernel's program (member row p, 128-block blk, matrix mat), one a warp
++    const int nblk = K / 128;
++    const int item = (blockIdx.x - 1) * (PREP_THREADS / 32) + (threadIdx.x >> 5);
++    if (item >= n * nblk * 2) return;
++    const int p = item / (nblk * 2), mat = (item / nblk) % 2, blk = item % nblk;
++    const int row = p / slots;
++    const int e = pick[p];
++    if (e < 0 || e >= E) return;
++    const int lane = threadIdx.x & 31;
++    const half* suh = (mat ? suh1 : suh0) + (size_t)e * K + blk * 128 + 4 * lane;
++    const TIN* xr = x + (size_t)row * x_stride + blk * 128 + 4 * lane;
++    float v[4];
++#pragma unroll
++    for (int j = 0; j < 4; ++j) v[j] = to_f<TIN>(xr[j]) * __half2float(suh[j]);
++    fwht128(v, lane);
++    half* o = (mat ? out1 : out0) + (size_t)p * K + blk * 128 + 4 * lane;
++#pragma unroll
++    for (int j = 0; j < 4; ++j) o[j] = __float2half_rn(v[j] * HAD_SCALE);
++}
++
++}
++
++#undef TF_BIT_RANK
++#endif
+--- a/zig/src/core/lane_host.zig
++++ b/zig/src/core/lane_host.zig
+@@ -322,6 +322,60 @@
+ 
+     /// Prefills the next queued request into a free lane; false when none waits or no lane is free.
+     fn admitOne(h: *LaneHost) bool {
++        const batch = h.core.backend.vtable.prefill_group orelse return h.admitNext(null);
++        // Coalesce a small burst of short text jobs before admitting, when idle.
++        h.lock();
++        const should_wait = !h.closing and h.cancels.items.len == 0 and
++            h.admitted.items.len == 0 and h.info_.lanes >= 2 and
++            h.queued.items.len >= 1 and h.queued.items.len < 4 and
++            h.queued.items[0].request.images.len == 0 and
++            h.queued.items[0].request.prompt.len >= 1 and
++            h.queued.items[0].request.prompt.len <= 512;
++        if (should_wait) {
++            h.unlock();
++            std.Io.sleep(h.io, .fromMilliseconds(4), .awake) catch {};
++            h.takeCancels();
++            h.lock();
++        }
++        var count: usize = 0;
++        var rows: usize = 0;
++        for (h.queued.items) |job| {
++            const r = job.request;
++            if (count == 4 or count + h.admitted.items.len >= h.info_.lanes or
++                r.images.len != 0 or r.prompt.len == 0 or r.prompt.len > 512 - rows) break;
++            count += 1;
++            rows += r.prompt.len;
++        }
++        h.unlock();
++        if (count < 2 or rows < 64) return h.admitNext(null);
++        var jobs: [4]*Job = undefined;
++        var streams: [4]*lanes.Stream = undefined;
++        var used: usize = 0;
++        var progress = false;
++        while (used < count) {
++            var ready: ?*Job = null;
++            if (!h.admitNext(&ready)) break;
++            progress = true;
++            const job = ready orelse break;
++            jobs[used] = job;
++            streams[used] = &job.stream;
++            used += 1;
++            // A cache lookup's saved entry is consumed before looking up another.
++            if (job.entry != null) break;
++        }
++        if (used == 0) return progress;
++        if (used >= 2) batch(h.core.backend.ptr, streams[0..used]) catch |err| {
++            for (jobs[0..used]) |job| _ = h.drop(job, h.words(err));
++            return true;
++        };
++        var again = true;
++        for (jobs[0..used]) |job| {
++            if (!h.startJob(job)) again = false;
++        }
++        return again;
++    }
++
++    fn admitNext(h: *LaneHost, staged: ?*?*Job) bool {
+         h.lock();
+         if (h.queued.items.len == 0 or h.admitted.items.len >= h.info_.lanes) {
+             h.unlock();
+@@ -392,6 +446,16 @@
+         job.started = true;
+         const began = std.Io.Clock.awake.now(h.io).toNanoseconds();
+         job.began = began;
++        if (staged) |next| {
++            next.* = job;
++            return true;
++        }
++        return h.startJob(job);
++    }
++
++    fn startJob(h: *LaneHost, job: *Job) bool {
++        const r = job.request;
++        const began = job.began;
+         if (h.loneFits(job)) return h.runLone(job, began);
+         if (h.interleave_ns > 0 and r.images.len == 0) job.stream.between = .{ .ptr = h, .wanted = betweenWanted, .run = between };
+         h.filling = job;
+--- a/zig/src/core/lanes/backend.zig
++++ b/zig/src/core/lanes/backend.zig
+@@ -49,6 +49,7 @@
+     pub const VTable = struct {
+         /// Prefill the stream's prompt into its caches (and its draft head's).
+         prefill: *const fn (ptr: *anyopaque, s: *Stream) anyerror!void,
++        prefill_group: ?*const fn (ptr: *anyopaque, streams: []const *Stream) anyerror!void = null,
+         /// Draw the first token from the prompt's last row at `position`; a handle to it.
+         first: *const fn (ptr: *anyopaque, s: *Stream, position: u64) anyerror!u64,
+         /// Feed one token and queue the draw of the next at `position` (a one-token round); a handle to it.
+--- a/zig/src/core/lanes/config.zig
++++ b/zig/src/core/lanes/config.zig
+@@ -12,6 +12,7 @@
+ 
+ /// What a backend reports about its loaded model: the attributes the Python engine reads at setup.
+ pub const Model = struct {
++    solo_draft_cap: u32 = 0,
+     exact_width: u32 = 1, // the widest window that reproduces one-token steps bit for bit
+     first_copy_rows: u32 = 0, // a lone stream's first copy window (0: the exact width)
+     gpu_tokens: bool = false, // one-token rounds may run a step ahead (pipelined)
+@@ -35,6 +36,7 @@
+ };
+ 
+ pub const Config = struct {
++    solo_draft_cap: u32 = 0,
+     family_width: u32,
+     max_copy: u32,
+     first_copy: u32,
+@@ -108,6 +110,7 @@
+             .family_streams = streams,
+             .batch_rows = batch_rows,
+             .batch_streams = if (streams) (if (m.max_streams != 0) m.max_streams else 32) else 1,
++            .solo_draft_cap = m.solo_draft_cap,
+             .node_probabilities = m.draft_probabilities,
+             .draft_streams = m.draft_streams,
+             .head_trees = m.head_trees,
+--- a/zig/src/core/lanes/engine.zig
++++ b/zig/src/core/lanes/engine.zig
+@@ -470,7 +470,18 @@
+                 s.held_levels = p.depth;
+             }
+             asked = &one;
+-        } else if (requests.len == 1) requests[0].stream.held_levels = requests[0].depth;
++        } else if (requests.len == 1) {
++            if (e.alone and !requests[0].early and requests[0].lanes == null and
++                e.cfg.solo_draft_cap != 0 and requests[0].depth > e.cfg.solo_draft_cap) {
++                one[0] = requests[0];
++                one[0].depth = e.cfg.solo_draft_cap;
++                asked = &one;
++                const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++                if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))
++                    std.debug.print("rsi solo CAP{d} requested={d}\n", .{one[0].depth, requests[0].depth});
++            }
++            requests[0].stream.held_levels = asked[0].depth;
++        }
+         try e.backend.draft(asked);
+         for (asked) |r| {
+             r.stream.dropHeld(e.gpa);
+--- a/zig/src/core/lanes/windows.zig
++++ b/zig/src/core/lanes/windows.zig
+@@ -174,6 +174,14 @@
+         }
+     }
+     const counts = try alloc.allocate(a, fixed, probs, &e.cfg.shared_costs, e.rule.overheadMs(plans.len), @max(plans.len, e.cfg.batch_rows));
++    if (e.alone and plans.len == 1 and e.cfg.solo_draft_cap == 3 and plans[0].kind == .head and plans[0].parents == null and plans[0].lanes == null) {
++        const next = counts[0];
++        if (next < plans[0].held and next + 2 <= e.cfg.batch_rows and probs[0][next] >= 0.175) {
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo MARGIN\n", .{});
++            counts[0] = next + 1;
++        }
++    }
+     for (plans, probs, counts) |*p, chances, c| {
+         if (p.kind == .head) p.stream.granted = c;
+         if (chances.len == 0 or c == chances.len) continue;
+--- a/zig/src/families/dsv41/draft.zig
++++ b/zig/src/families/dsv41/draft.zig
+@@ -683,7 +683,22 @@
+         const ne: usize = lay.experts.count - 1;
+         var kc: usize = 0;
+         if (R <= tri.decode_rows) {
+-            kc = try tri_norm.rowmmGate(e.t, dr.x, c.hidden, lay.gate_w, dr.gl, R, c.hidden, ne);
++            if (dr.n == 3 and R == 3 and ne == 128) {
++                // Reuse the installed row projection. Only the first R rows feed the router.
++                kc = try tri_norm.rowmmGate(e.t, dr.x, c.hidden, lay.gate_w, dr.gl, 5, c.hidden, ne);
++            } else if (dr.n == 8 and ne == 128 and R != 5 and R != 10 and R != 15 and R >= 5) {
++                // The installed drafter has 5- and 10-row routing projections.
++                var done: usize = 0;
++                while (done < R) {
++                    const tile: usize = if (R - done >= 10) 10 else 5;
++                    const start = @min(done, R - tile);
++                    kc = try tri_norm.rowmmGate(e.t, dr.x + start * c.hidden * 2, c.hidden,
++                        lay.gate_w, dr.gl + start * (c.hidden / 256) * ne * 4, tile, c.hidden, ne);
++                    done = start + tile;
++                }
++            } else {
++                kc = try tri_norm.rowmmGate(e.t, dr.x, c.hidden, lay.gate_w, dr.gl, R, c.hidden, ne);
++            }
+         } else {
+             // x.float() @ gate_w.float().t() through cuBLAS, then the plain routing
+             try e.ops.toF32(e.s, dr.x, dr.xf, R * c.hidden);
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -50,6 +50,9 @@
+ }
+ 
+ pub const Kernels = struct {
++    solo_module: ?cuda.Module = null,
++    solo_gate: cuda.Function = undefined,
++    small_prep: ?cuda.Function = null,
+     base: cuda.Module,
+     cb: cuda.Module,
+     group_count: cuda.Function,
+@@ -113,10 +116,20 @@
+                 k.cp[range(@intCast(t[4]), @intCast(t[5]))][@intCast(t[6] - 1)] = try fnByName(cb, name);
+             }
+         }
++        if (codebook == 2 and cuda.kernels.experts_prefill.len != 0 and (d.capability(0) catch 0) == 121) {
++            var module = cuda.Module.load(d, cuda.kernels.experts_prefill) catch return k;
++            k.solo_gate = module.function("tf_solo_gate_up") catch {
++                module.unload();
++                return k;
++            };
++            k.small_prep = module.function("tf_small_prep_kernel") catch null;
++            k.solo_module = module;
++        }
+         return k;
+     }
+ 
+     pub fn unload(k: *Kernels) void {
++        if (k.solo_module) |*module| module.unload();
+         k.base.unload();
+         k.cb.unload();
+         k.* = undefined;
+@@ -184,6 +197,45 @@
+ 
+ fn i32a(a: *cuda.Args, v: usize) void {
+     a.add(@as(c_int, @intCast(v)));
++}
++
++pub const RoutedRows = struct { x: u64, pick: u64, wts: u64, out: u64, rows: usize };
++
++/// Experimental: pack independent routed row groups into ws, run prompt once, scatter fp32 outputs back.
++/// Caller guarantees disjoint allocated buffers; ws.rows is capacity; groups have contiguous unpadded
++/// bf16[R,D], int32[R,slots], f32[R,slots], distinct f32[R,D] output.
++pub fn promptBatch(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, ws: RoutedRows, groups: []const RoutedRows, limit: f32) !void {
++    if (groups.len == 0) return error.NoGroups;
++    const d: usize = ex.dims;
++    const slots = sc.slots;
++    var total: usize = 0;
++    for (groups) |g| {
++        if (g.rows == 0) return error.NoGroups;
++        if (g.rows > @min(ws.rows, sc.rows) - total) return error.NotAPromptChunk;
++        total += g.rows;
++    }
++    if (total > ws.rows or total > sc.rows or total < exact_rows) return error.NotAPromptChunk;
++    const xb = d * @sizeOf(u16);
++    const pb = slots * @sizeOf(i32);
++    const wb = slots * @sizeOf(f32);
++    const ob = d * @sizeOf(f32);
++    var off: usize = 0;
++    for (groups) |g| {
++        const dst_x = ws.x + off * xb;
++        const dst_p = ws.pick + off * pb;
++        const dst_w = ws.wts + off * wb;
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_x, g.x, g.rows * xb, s.handle), "pack rows");
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_p, g.pick, g.rows * pb, s.handle), "pack rows");
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_w, g.wts, g.rows * wb, s.handle), "pack rows");
++        off += g.rows;
++    }
++    try prompt(k, s, ex, sc, ws.x, d, ws.pick, ws.wts, ws.out, total, limit);
++    off = 0;
++    for (groups) |g| {
++        const src = ws.out + off * ob;
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
++        off += g.rows;
++    }
+ }
+ 
+ /// routed(x, pick, wts, ex, s, out, R, limit, ACT_F32) on a prompt chunk (R >= 64): out fp32 [R, D] = each row's slots'
+@@ -353,6 +405,17 @@
+ /// before_down nothing waits before down. Three launches on `s`: decode_prep plain, gate / up and down as programmatic
+ /// dependents.
+ pub fn decode(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: DecodeScratch, x: u64, x_stride: usize, pick: u64, wts: u64, out: u64, r: usize, limit: f32) !void {
++    return decodeTarget(k, s, ex, sc, x, x_stride, pick, wts, out, r, limit, false);
++}
++
++pub fn narrowGate(k: *const Kernels, ex: weights.Experts, slots: usize, r: usize) ?cuda.Function {
++    if (k.solo_module == null or r == 0 or r > 4 or ex.dims != 5120 or ex.width != 1152 or slots != 7 or ex.count != 385 or ex.k2_gu[0] < 2 or ex.k2_gu[1] > 10) return null;
++    const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++    if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo THIN2 rows={d}\n", .{r});
++    return k.solo_gate;
++}
++
++pub fn decodeTarget(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: DecodeScratch, x: u64, x_stride: usize, pick: u64, wts: u64, out: u64, r: usize, limit: f32, target: bool) !void {
+     var ls = try decodeLaunches(ex, sc, x, x_stride, pick, wts, out, r, limit);
+     var fs: [3]cuda.Function = undefined;
+     for (&ls, &fs) |*l, *f| f.* = switch (l.kernel) {
+@@ -360,6 +423,16 @@
+         .gate_up => k.cp[l.range][0] orelse return error.MissingKernel,
+         .down => k.cp[l.range][1] orelse return error.MissingKernel,
+     };
++    if (target) {
++        if (narrowGate(k, ex, sc.slots, r)) |gate| {
++            fs[1] = gate;
++            if (k.small_prep) |prep| {
++                fs[0] = prep;
++                const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++                if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo FIXEDSHUFFLE rows={d}\n", .{r});
++            }
++        }
++    }
+     for (&ls, fs) |*l, f| try cuda.launch.launch(f, l.cfg, s, &l.args);
+ }
+ 
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -29,7 +29,7 @@
+ const max_rows = round.max_rows;
+ 
+ /// A window of the pending row and the drafter's block: the widest one the gates checked row for row.
+-pub const window_rows = 6;
++pub const window_rows = 9;
+ 
+ /// The image rows a fill_images frame carries at most.
+ pub const image_piece = 32 << 10;
+@@ -38,7 +38,7 @@
+ pub var logits_sha = false;
+ 
+ /// The primitives rank 0 sends rank 1 (each frame: kind u8, step u64, its fields little-endian).
+-pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9 };
++pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9, fill_group = 10, fill_group_head = 11 };
+ 
+ /// A frame being written.
+ pub const Wire = struct {
+@@ -267,6 +267,7 @@
+     slot: usize,
+     base: usize,
+     end: usize,
++    prefetched: bool = false,
+     first: u64 = 0, // the prompt's draw (a handle)
+     held: [draft.max_block]u32 = undefined,
+     confs: [draft.max_block]f32 = undefined,
+@@ -310,6 +311,7 @@
+     vision: ?*@import("vision.zig").Vision = null, // rank 0's tower (a vision checkpoint served with its kit's vision/)
+     step: u64 = 0,
+     wire: Wire = .{},
++    staging: bool = false,
+     streams: std.AutoHashMapUnmanaged(*const lanes.Stream, Lane) = .empty,
+     wc: [window_rows]lanes.config.Cost = undefined, // the window costs (init)
+     sc: [max_rows]lanes.config.Cost = undefined, // the shared forwards' costs (init)
+@@ -348,6 +350,7 @@
+     pub fn backend(self: *Lanes) be.Backend {
+         return .{ .ptr = self, .vtable = &.{
+             .prefill = prefillFn,
++            .prefill_group = prefillGroupFn,
+             .first = firstFn,
+             .queue = queueFn,
+             .read = readFn,
+@@ -363,20 +366,22 @@
+     /// windows in one forward of at most 16 rows (four streams), the drafter's chances, the served lane's round ms.
+     pub fn facts(self: *const Lanes) lanes.Model {
+         const drafting = self.m.drafting();
++        const width: usize = if (self.m.dr) |dr| (if (dr.n == 8) window_rows else 6) else 6;
+         return .{
+-            .exact_width = window_rows,
++            .exact_width = @intCast(width),
+             .gpu_tokens = false,
+             .mtp = drafting,
+             .speculate = drafting,
+             .speculate_early = false,
+             .drafts = if (self.m.dr) |dr| @intCast(dr.n) else 1,
+-            .window_costs = self.wc[0..],
++            .window_costs = self.wc[0..width],
+             .mtp_step_ms = draft.draft_ms,
+             .streams_exact = true,
+             .hidden_rows = true,
+             .batch_rows = @intCast(self.m.eng.round_rows),
+             .max_streams = @intCast(self.m.streams),
+             .shared_costs = self.sc[0..self.m.eng.round_rows],
++            .solo_draft_cap = if (drafting and self.m.world == 2 and self.m.eng.two == null and self.m.graphs == null and self.m.cfg.hidden == 5120) 3 else 0,
+             .draft_probabilities = drafting,
+             .draft_streams = drafting,
+         };
+@@ -426,6 +431,67 @@
+             fatal.handle(err, "prefillFn");
+             return err;
+         };
++    }
++
++    fn prefillGroupFn(ptr: *anyopaque, streams: []const *lanes.Stream) anyerror!void {
++        try of(ptr).prefillGroup(streams);
++    }
++
++    pub fn prefillGroup(self: *Lanes, streams: []const *lanes.Stream) !void {
++        const m = self.m;
++        if (streams.len < 2 or streams.len > max_streams or m.world != 2 or m.eng.two != null) return;
++        var total: usize = 0;
++        for (streams) |s| {
++            const n = s.prompt().len;
++            if (s.images.len != 0 or s.reuse.saved != null or n == 0 or n > 512 - total) return;
++            total += n;
++        }
++        if (total < 64) return;
++        var inputs: [max_streams]Model.FillInput = undefined;
++        var staged: usize = 0;
++        errdefer for (streams[0..staged]) |stream| releaseFn(self, stream);
++        self.staging = true;
++        defer self.staging = false;
++        for (streams, 0..) |s, j| {
++            prefillFnImpl(self, s) catch |err| {
++                if (err == error.ContextFull or err == error.NoFreeSlot) {
++                    for (streams[0..staged]) |stream| releaseFn(self, stream);
++                    return;
++                }
++                return err;
++            };
++            staged += 1;
++            const lane = self.streams.get(s).?;
++            inputs[j] = .{ .slot = lane.slot, .base = lane.base, .seq = self.seqs[lane.slot].items };
++        }
++        var grouped_head = streams.len <= 4 and m.eng.c.hidden == 5120;
++        for (streams) |s| if (s.sampling) |sm| {
++            if (!(sm.temperature <= 0)) grouped_head = false;
++        };
++        if (try self.begin(if (grouped_head) .fill_group_head else .fill_group)) {
++            try self.wire.int(self.gpa, u32, @intCast(streams.len));
++            for (inputs[0..streams.len]) |input| {
++                try self.wire.int(self.gpa, u32, @intCast(input.slot));
++                try self.wire.int(self.gpa, u64, input.base);
++            }
++            try self.flush();
++        }
++        var first_ids: [max_streams]u32 = undefined;
++        if (grouped_head) {
++            try m.fillGroup(inputs[0..streams.len], null, true, first_ids[0..streams.len]);
++        } else {
++            const vocab = m.vocab;
++            const logits = try self.gpa.alloc(f32, vocab * streams.len);
++            defer self.gpa.free(logits);
++            try m.fillGroup(inputs[0..streams.len], logits, false, null);
++            for (streams, 0..) |s, j|
++                first_ids[j] = try draw(logits[j * vocab ..][0..vocab], s.prompt().len, s.sampling);
++        }
++        for (streams, 0..) |s, j| {
++            const lane = self.streams.getPtr(s).?;
++            lane.first = self.take(first_ids[j]);
++            lane.prefetched = true;
++        }
+     }
+ 
+     fn prefillFnImpl(ptr: *anyopaque, s: *lanes.Stream) anyerror!void {
+@@ -436,6 +502,10 @@
+         defer if (self.prof) |*p| {
+             p.prefill += m.now() - t0;
+             p.prefills += 1;
++        };
++        if (self.streams.getPtr(s)) |lane| if (lane.prefetched) {
++            lane.prefetched = false;
++            return;
+         };
+         const ids = s.prompt();
+         const len = ids.len;
+@@ -548,6 +618,7 @@
+             }
+             try m.setImages(spans.items, rows.items);
+         }
++        if (self.staging) return;
+         const replay = len -| m.cfg.window;
+         var start: usize = 0;
+         if (kept) |sn| {
+@@ -981,6 +1052,8 @@
+             7 => .snap_drop,
+             8 => .fill_images,
+             9 => .done,
++            10 => .fill_group,
++            11 => .fill_group_head,
+             else => return error.BadFrame,
+         };
+         if (try r.int(u64) != step) return error.OutOfStep;
+@@ -999,6 +1072,17 @@
+                 try r.ids(gpa, &seqs[slot]);
+                 m.fillBegin(slot, @intCast(base)) catch |err| refused(err);
+                 m.fill_seq = seqs[slot].items;
++            },
++            .fill_group, .fill_group_head => {
++                const count = try r.int(u32);
++                if (count < 2 or count > max_streams) return error.BadFrame;
++                var inputs: [max_streams]Model.FillInput = undefined;
++                for (inputs[0..count]) |*input| {
++                    const id = try r.int(u32);
++                    if (id >= max_streams) return error.BadSlot;
++                    input.* = .{ .slot = id, .base = @intCast(try r.int(u64)), .seq = seqs[id].items };
++                }
++                try m.fillGroup(inputs[0..count], null, kind == .fill_group_head, null);
+             },
+             .fill_chunk => {
+                 const start: usize = @intCast(try r.int(u64));
+--- a/zig/src/families/dsv41/lanes_main.zig
++++ b/zig/src/families/dsv41/lanes_main.zig
+@@ -200,7 +200,9 @@
+     const started = std.Io.Timestamp.now(io, .awake);
+     while (finished < reqs.len) {
+         // admit while a lane is free (the host's admission: one prompt pass at a time, before the rounds)
+-        while (admitted < reqs.len and core.activeCount() < par) {
++        const first = admitted;
++        var batch: [dsv41.model.max_streams]*lanes.Stream = undefined;
++        while (admitted < reqs.len and core.activeCount() + admitted - first < par) {
+             const r = &reqs[admitted];
+             const j = &jobs[admitted];
+             j.* = .{ .req = r, .index = admitted, .proposer = try lanes.SuffixLookup.init(gpa, .{ .min_match = 4 }), .stream = undefined, .began = std.Io.Timestamp.now(io, .awake) };
+@@ -214,7 +216,12 @@
+                 .drafts = !serial,
+                 .proposer = j.proposer.proposer(),
+             });
++            batch[admitted - first] = &j.stream;
+             admitted += 1;
++        }
++        try ln.prefillGroup(batch[0 .. admitted - first]);
++        for (jobs[first..admitted]) |*j| {
++            const r = j.req;
+             core.addStream(&j.stream) catch |err| {
+                 try w.print("{{\"rank\": 0, \"request\": {d}, \"name\": \"{s}\", \"error\": \"{s}\"}}\n", .{ j.index, r.name, @errorName(err) });
+                 try w.flush();
+@@ -223,6 +230,8 @@
+             try w.print("{{\"rank\": 0, \"request\": {d}, \"name\": \"{s}\", \"prompt_tokens\": {d}, \"prefill_s\": {d:.2}}}\n", .{ j.index, r.name, r.prompt.len, seconds(j.began, io) });
+             try w.flush();
+         }
++        const trace_single = ln.prof != null and par == 1 and admitted == finished + 1;
++        const before = if (trace_single) jobs[finished].stream.emitted().len else 0;
+         const s0 = m.now();
+         if (core.live.items.len > 0) core.step() catch |err| {
+             try w.print("{{\"rank\": 0, \"step\": {d}, \"error\": \"{s}\"}}\n", .{ core.steps, @errorName(err) });
+@@ -230,6 +239,10 @@
+             return 1;
+         };
+         step_ns += m.now() - s0;
++        if (trace_single) {
++            const j = &jobs[finished];
++            try w.print("{{\"rank\":0,\"verify_request\":{d},\"round\":{d},\"forward_ns\":{d},\"committed\":{d},\"before\":{d}}}\n", .{j.index, j.stream.rounds, m.t_forward, j.stream.emitted().len - before, before});
++        }
+         // the finished streams' replies
+         for (jobs[0..admitted]) |*j| {
+             if (j.done or !j.stream.finished) continue;
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -300,6 +300,7 @@
+         if (o.drafts) {
+             m.dpool = try draft.Pool.init(&m.eng, &m.arena, m.streams);
+             m.dr = try draft.Drafter.init(&m.eng, &m.arena, sp);
++            if (m.world == 2 and m.eng.c.hidden == 5120 and m.dr.?.n == 5 and m.streams <= 8 and !o.graphs) m.dr.?.n = 8;
+             if (o.graphs) {
+                 m.pgraphs = draft.PassGraphs.init(gpa);
+                 m.dr.?.graphs = &m.pgraphs.?;
+@@ -685,6 +686,128 @@
+         return true;
+     }
+ 
++    pub const FillInput = struct { slot: usize, base: usize, seq: []const i32 };
++
++    pub fn fillGroup(m: *Model, inputs: []const FillInput, logits: ?[]f32, grouped_head: bool, first_ids: ?[]u32) !void {
++        const e = &m.eng;
++        const c = e.c;
++        const Group = struct { ch: prompt.Chunk, view: prompt.Caches, shared: prompt.Shared = .{} };
++        var total: usize = 0;
++        if (inputs.len < 2 or inputs.len > max_streams or e.two != null) return error.BadChunk;
++        for (inputs) |input| {
++            if (input.seq.len == 0 or input.seq.len > 512 - total or input.slot >= m.streams) return error.BadChunk;
++            total += input.seq.len;
++        }
++        m.joinAhead();
++        m.fill_seq = &.{};
++        var arena = try prompt.Arena.init(e.d, 0);
++        defer arena.deinit();
++        defer m.stream.synchronize() catch {};
++        const states = try m.gpa.alloc(Group, inputs.len);
++        defer m.gpa.free(states);
++        var routed: [max_streams]exl3_experts.RoutedRows = undefined;
++        for (inputs, states) |input, *state| {
++            const n = input.seq.len;
++            state.* = .{ .ch = m.ch, .view = try m.caches.view(e, input.slot, input.base) };
++            const ch = &state.ch;
++            ch.cap = n;
++            ch.spans = &.{};
++            ch.ids = try arena.take(n * 8);
++            ch.pos0 = try arena.take(n * 8);
++            ch.h = try arena.take(n * c.hc * c.hidden * 2);
++            ch.h_alt = try arena.take(n * c.hc * c.hidden * 2);
++            ch.pre = try arena.take(n * c.hc * 4);
++            ch.pre_a = try arena.take(n * c.hc * 4);
++            ch.pre_f = try arena.take(n * c.hc * 4);
++            ch.post = try arena.take(n * c.hc * 4);
++            ch.comb = try arena.take(n * c.hc * c.hc * 4);
++            ch.x = try arena.take(n * c.hidden * 2);
++            ch.pick = try arena.take(n * e.slots() * 4);
++            ch.wts = try arena.take(n * e.slots() * 4);
++            ch.pm = try arena.take(n * c.hidden * 4);
++            ch.gm = try arena.take(n * e.world * c.hidden * 4);
++            ch.cidx = try arena.take(n * c.index_topk * 8);
++            if (ch.pool != 0) ch.pool = try arena.take(n * ch.pool_ms);
++            ch.taps = try arena.take(n * c.hidden * 2 * @max(1, c.dspark_taps.slice().len));
++            for (input.seq, 0..) |id, j| m.ids64[j] = id;
++            try prompt.begin(e, ch, m.ids64[0..n], 0, m.host_pos);
++        }
++        for (0..c.layers) |li| {
++            var rows: usize = 0;
++            for (inputs, states, 0..) |input, *state, j| {
++                const ch = &state.ch;
++                const replay = input.seq.len -| c.window;
++                if (li == c.layers / 2 and !try prompt.replayCut(e, ch, &state.view, &state.shared, li, replay, m.host_pos)) return error.BadChunk;
++                if (e.w.layers[li].engram_wkv != null) {
++                    const eh = if (m.eh) |*host| host else return error.NoEngramTables;
++                    eh.ahead_ready = .{ false, false };
++                    eh.ahead_err = null;
++                    try prompt.engramApply(e, ch, eh, li, input.seq);
++                }
++                if (m.dr != null) if (std.mem.indexOfScalar(u16, c.dspark_taps.slice(), @intCast(li))) |tap| try prompt.tap(e, ch, tap);
++                try prompt.attnMixes(e, ch, li);
++                try prompt.attention(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);
++                try prompt.gather(e, ch, ch.pa, ch.ga);
++                try prompt.ffnMixes(e, ch, li);
++                try prompt.routeMoe(e, ch, li);
++                routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
++                rows += ch.n;
++            }
++            if (rows >= exl3_experts.exact_rows) {
++                const ws: exl3_experts.RoutedRows = .{ .x = m.ch.x, .pick = m.ch.pick, .wts = m.ch.wts, .out = m.ch.pm, .rows = m.ch.cap };
++                try exl3_experts.promptBatch(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, ws, routed[0..inputs.len], c.swiglu_limit);
++            } else {
++                for (states) |*state| try prompt.applyMoe(e, &state.ch, li);
++            }
++            {
++                try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
++                errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
++                for (states) |*state| {
++                    const ch = &state.ch;
++                    try prompt.gather(e, ch, ch.pm, ch.gm);
++                }
++            }
++            try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
++            for (states) |*state| prompt.endLayer(&state.ch);
++        }
++        const head_x = if (grouped_head) try arena.take(inputs.len * c.hidden * 2) else 0;
++        for (inputs, states, 0..) |input, *state, i| {
++            const ch = &state.ch;
++            if (grouped_head) {
++                try prompt.lastHeadInput(e, ch, head_x + i * c.hidden * 2);
++            } else {
++                try prompt.head(e, ch);
++            }
++            if (m.dr) |*dr| {
++                const dw = c.hidden;
++                for (0..c.dspark_taps.slice().len) |j| try e.ops.copyRows(e.s, prompt.tapRows(e, ch, j), dw * 2, dr.at + j * dw * 2, dr.taps_w * 2, dw * 2, ch.n);
++                try dr.absorb(e, ch, &m.dpool.?, input.slot, dr.at, ch.n, ch.start);
++            }
++            if (logits) |out| {
++                const host = try m.promptLogitsHost();
++                @memcpy(out[i * host.len ..][0..host.len], host);
++            }
++        }
++        if (grouped_head) {
++            const rows = inputs.len;
++            const local = try arena.take(rows * e.w.head.n * 4);
++            const shards = try arena.take(rows * m.vocab * 4);
++            const all = try arena.take(rows * m.vocab * 4);
++            try prompt.groupedHead(e, &m.ch, rows, head_x, local, shards, all);
++            if (first_ids) |ids| {
++                if (ids.len != rows) return error.BadChunk;
++                try e.ops.argmaxRows(e.s, all, m.vocab, m.vocab, rows, m.amax);
++                try m.stream.synchronize();
++                try m.ctx.d.check(m.ctx.d.api.cuMemcpyDtoH_v2(ids.ptr, m.amax, rows * 4), "grouped first tokens");
++            }
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true, .monotonic))
++                std.debug.print("rsi grouped prompt head\n", .{});
++        }
++        try m.stream.synchronize();
++        std.debug.print("{{\"group_prefill\":{d},\"input_rows\":{d}}}\n", .{ inputs.len, total });
++    }
++
+     /// The prompt's logits (its last row's, the ranks' columns in rank order) after a fill's last chunk.
+     pub fn promptLogits(m: *const Model) u64 {
+         return m.ch.head_g;
+@@ -786,6 +909,8 @@
+         return m.logits[0..m.vocab];
+     }
+ 
++    var reported_wide_pass = false;
++
+     /// The drafter's batched pass for N streams: each one's pending token at position q0 in its slot (its rings hold
+     /// its positions below q0), `steps` drafts each (the drafter's drafts and confidences on the host).
+     pub fn pass(m: *Model, tokens: []const i64, q0: []const i64, slots: []const i64, steps: usize) !void {
+@@ -793,6 +918,41 @@
+         const dr = &m.dr.?;
+         const pool = &m.dpool.?;
+         for (q0, slots) |q, s| pool.absorbed[@intCast(s)] = @intCast(q);
+-        try dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
++        if (dr.n == 8 and steps > 5 and !reported_wide_pass) {
++            std.debug.print("{{\"wide_draft_steps\":{d}}}\n", .{steps});
++            reported_wide_pass = true;
++        }
++        if (dr.n == 8 and m.graphs == null and tokens.len == 1 and steps <= 3) {
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))
++                std.debug.print("rsi solo SMALL_PADDED steps={d}\n", .{steps});
++            dr.n = 3;
++            defer dr.n = 8;
++            return dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
++        }
++        if (dr.n == 8 and steps <= 5 and tokens.len <= 4) {
++            const Notice = struct { var seen = false; };
++            if (!Notice.seen) {
++                std.debug.print("rsi native five steps={d} streams={d}\n", .{steps, tokens.len});
++                Notice.seen = true;
++            }
++            dr.n = 5;
++            defer dr.n = 8;
++            return dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
++        }
++        if (dr.n != 8 or tokens.len <= 4) return dr.pass(&m.eng, &m.ch, pool, tokens, q0, slots, steps, null);
++        var all_drafts: @TypeOf(dr.drafts) = undefined;
++        var all_confs: @TypeOf(dr.confs) = undefined;
++        var start: usize = 0;
++        while (start < tokens.len) {
++            const end = @min(start + 4, tokens.len);
++            try dr.pass(&m.eng, &m.ch, pool, tokens[start..end], q0[start..end], slots[start..end], steps, null);
++            @memcpy(all_drafts[start..end], dr.drafts[0..end-start]);
++            @memcpy(all_confs[start..end], dr.confs[0..end-start]);
++            start = end;
++        }
++        @memcpy(dr.drafts[0..tokens.len], all_drafts[0..tokens.len]);
++        @memcpy(dr.confs[0..tokens.len], all_confs[0..tokens.len]);
++        dr.streams = tokens.len;
+     }
+ };
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -1081,6 +1081,11 @@
+ /// Model.moe of a prompt chunk: the gate's logits in fp32 (x.float() @ gate_w.float().t(), one cuBLAS GEMM as torch
+ /// issues it), the routing (the shared expert in every row's last slot) and the routed experts: the partial pm [n, D].
+ pub fn moe(e: *const Engine, ch: *Chunk, li: usize) !void {
++    try routeMoe(e, ch, li);
++    try applyMoe(e, ch, li);
++}
++
++pub fn routeMoe(e: *const Engine, ch: *Chunk, li: usize) !void {
+     const lay = e.w.layers[li];
+     const c = e.c;
+     const n = ch.n;
+@@ -1099,6 +1104,13 @@
+         try tri_norm.route(e.t, ch.logits, 0, lay.gate_b, c.top_k, c.routed_scaling, shared_id, ch.pick, ch.wts, n, c.experts, sl);
+     }
+     try routeSpans(e, ch, lay, shared_id, sl, kc);
++}
++
++pub fn applyMoe(e: *const Engine, ch: *Chunk, li: usize) !void {
++    const lay = e.w.layers[li];
++    const c = e.c;
++    const n = ch.n;
++    const d = c.hidden;
+     if (e.two) |t| return t.experts(e, ch, lay); // 2D: gate / up here, the intermediate's exchange, down here
+     // routed(): a chunk of fewer than EXACT_ROWS rows takes the decode window's fused path and scratch
+     if (n < exl3_experts.exact_rows) return exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, ch.x, d, ch.pick, ch.wts, ch.pm, n, c.swiglu_limit);
+@@ -1411,10 +1423,8 @@
+     return ch.taps + j * ch.cap * e.c.hidden * 2;
+ }
+ 
+-/// The head on the chunk's last row (_forward_k without all_logits): the pending MoE post, collapse_norm of the row with
+-/// its pre, the head's columns (one row through the head's own group, fp32) and their gather: head_g holds the
+-/// prompt's logits, the ranks' columns in rank order.
+-pub fn head(e: *const Engine, ch: *Chunk) !void {
++/// Apply the pending MoE post and normalize the final prompt row into dest.
++pub fn lastHeadInput(e: *const Engine, ch: *Chunk, dest: u64) !void {
+     const c = e.c;
+     const n = ch.n;
+     if (ch.pending) {
+@@ -1423,11 +1433,30 @@
+     }
+     const last_h = ch.h + (n - 1) * c.hc * c.hidden * 2;
+     const last_pre = ch.pre + (n - 1) * c.hc * 4;
+-    try tri_basic.collapseNorm(e.t, last_h, last_pre, e.w.norm, ch.head_x, c.eps, 1, c.hidden);
++    try tri_basic.collapseNorm(e.t, last_h, last_pre, e.w.norm, dest, c.eps, 1, c.hidden);
++}
++
++/// Project one final row and gather its vocabulary shards in rank order.
++pub fn head(e: *const Engine, ch: *Chunk) !void {
++    try lastHeadInput(e, ch, ch.head_x);
++    const c = e.c;
+     const hl = e.w.head;
+     try mmRows(e, ch, 1, hl, ch.head_x, c.hidden, ch.head_l, .fp32, hl.n);
+     if (e.two) |t| return t.quarters(e, ch.head_l, ch.head_g, 1, t.hw, 4); // 2D: the vocabulary quarters, TP2's layout
+     try e.comm.allGather(ch.head_l, ch.head_g, hl.n, .f32, e.s);
++}
++
++/// Project one final row per independent prompt. NCCL concatenates the vocabulary shards rank-first.
++pub fn groupedHead(e: *const Engine, ch: *Chunk, rows: usize, input: u64, local: u64, shards: u64, logits: u64) !void {
++    const w = e.w.head;
++    const vocab = w.n * e.world;
++    try mmRows(e, ch, rows, w, input, e.c.hidden, local, .fp32, w.n);
++    try e.comm.allGather(local, shards, rows * w.n, .f32, e.s);
++    for (0..e.world) |rank| {
++        try e.ops.copyRows(e.s, shards + rank * rows * w.n * 4, w.n * 4,
++            logits + rank * w.n * 4, vocab * 4, w.n * 4, rows);
++    }
++    try e.ops.copyRows(e.s, logits + (rows - 1) * vocab * 4, vocab * 4, ch.head_g, vocab * 4, vocab * 4, 1);
+ }
+ 
+ /// A layer's end: the MoE's gather is pending (the next layer's attention mixes post it) and the FFN's pre_out is the
+--- a/zig/src/families/dsv41/round.zig
++++ b/zig/src/families/dsv41/round.zig
+@@ -726,7 +726,11 @@
+     var cb_call = [_]exl3_linear.Call{.{ .layer = lay.wo_b, .x = 0, .ldx = 0, .x_dtype = .bf16, .xh = rd.xb, .y = rd.pa, .ldy = @intCast(lay.wo_b.n), .y_dtype = .f32, .counters = 0 }};
+     try prompt.groupedRotated(e, ch, R, &cb_call);
+     // the prefetch behind wo_b: the ffn mix's weights, the router, the shared expert's gate
+-    try rd.prefetch(e, &.{ .{ lay.hc_ffn[0], hcFnBytes(c) }, .{ lay.gate_w, @as(u64, c.experts) * c.hidden * 2 }, lay.experts.shared_gate, lay.experts.shared_up, lay.experts.shared_down }, prefetch_budget / 2);
++    if (R <= 4 and rd.pf != null and e.world == 2 and c.hidden == 5120) {
++        const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++        if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo EXPERT_FIRST\n", .{});
++        try rd.prefetch(e, &.{ lay.experts.shared_gate, lay.experts.shared_up, .{ lay.hc_ffn[0], hcFnBytes(c) }, .{ lay.gate_w, @as(u64, c.experts) * c.hidden * 2 }, lay.experts.shared_down }, prefetch_budget / 2);
++    } else try rd.prefetch(e, &.{ .{ lay.hc_ffn[0], hcFnBytes(c) }, .{ lay.gate_w, @as(u64, c.experts) * c.hidden * 2 }, lay.experts.shared_gate, lay.experts.shared_up, lay.experts.shared_down }, prefetch_budget / 2);
+ }
+ 
+ /// Model.moe of a decode window (shared_side off: SHARED_OVERLAP unset in the served lane): the gate's chunk sums
+@@ -746,7 +750,7 @@
+         try tw.catRank(e, ch.xsd.xd, tw.xd_full, R * ch.xsd.slots, tw.gu, 2);
+         try rd.mark(e, .m_x);
+         try exl3_experts2d.decodeDown(e.ex, e.s, lay.experts, ch.xsd, tw.xd_full, rd.pick, rd.mw, rd.pm, R);
+-    } else try exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit);
++    } else try exl3_experts.decodeTarget(e.ex, e.s, lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit, e.world == 2);
+     // the prefetch behind the experts: the next layer's attention mix and input linears (an Engram layer: the first
+     // 4 MiB of its wkv), after the last layer the head
+     if (li + 1 < e.w.layers.len) {
+--- a/zig/src/families/dsv41/tri_norm.zig
++++ b/zig/src/families/dsv41/tri_norm.zig
+@@ -116,13 +116,24 @@
+ }
+ 
+ /// rowmm_gate: the gate's logits as chunk sums out [R, K / 256, N] fp32 (decode windows) or rowmm2's [R, N]; returns route()'s kc (0: plain).
+-pub fn rowmmGate(t: Tri, x: u64, xs: usize, w: u64, out: u64, rows: usize, k: usize, n: usize) !usize {
++pub fn rowmmGate(t: Tri, x: u64, xs: usize, w: u64, out: u64, rows: usize, k: usize, n: usize) anyerror!usize {
+     const tile = rpTile(rows);
+     const kc = k / 256;
+     // switch "rowmm_parts" (on in the served build); the wrapper's dtype check (x bf16, w fp16) holds by these pointer types
+     if (!(rowmm_parts_min <= rows and rows <= tri.decode_rows and k % 256 == 0 and kc % tile.cpg == 0 and n >= 32)) {
+         try rowmm2(t, x, xs, w, out, rows, k, n);
+         return 0;
++    }
++    if (rows > 16 and rows <= 24 and k == 5120) {
++        const Notice = struct { var seen = false; };
++        if (!Notice.seen and n == 384) {
++            std.debug.print("rsi target rows={d} experts={d}\n", .{rows,n});
++            Notice.seen = true;
++        }
++        const kc0 = try rowmmGate(t, x, xs, w, out, 16, k, n);
++        const kc1 = try rowmmGate(t, x + 16 * xs * 2, xs, w, out + 16 * kc * n * 4, rows - 16, k, n);
++        if (kc0 != kc or kc1 != kc) return error.Unexpected;
++        return kc;
+     }
+     const args = [_]aot.Arg{ p("X", "*bf16", x), aot.int("xs", @intCast(xs)), p("W", "*fp16", w), p("S", "*fp32", out), aot.int("rows", @intCast(rows)) };
+     const consts = [_]aot.Const{ ci("K", k), ci("N", n), ci("BN", tile.bn), ci("BK", 256), ci("CPG", tile.cpg), ci("RB", rows), t.pdlConst() };
+--- a/zig/src/native/cuda.zig
++++ b/zig/src/native/cuda.zig
+@@ -215,6 +215,12 @@
+                     return x.inner.vtable.prefill(x.inner.ptr, s);
+                 }
+             }.f,
++            .prefill_group = if (v.prefill_group != null) struct {
++                fn f(p: *anyopaque, streams: []const *lanes.Stream) anyerror!void {
++                    const x = bind(p);
++                    return x.inner.vtable.prefill_group.?(x.inner.ptr, streams);
++                }
++            }.f else null,
+             .first = struct {
+                 fn f(p: *anyopaque, s: *lanes.Stream, position: u64) anyerror!u64 {
+                     const x = bind(p);

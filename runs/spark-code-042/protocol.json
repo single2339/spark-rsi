@@ -1,0 +1,8 @@
+{
+  "parent": "035",
+  "objective": "5x complete FIFO four-request goodput against original, exact outputs, independent gate and rollback retained",
+  "design": "Unused-bit suppression in 512-word pages of the deployed EXL3 expert projections. Charge an 8-byte descriptor per page, leave final partial page raw. Within each page keep only mixed bitplanes in 32-word groups. Also test reversible bitshuffle plus Zstandard. Compare subsets by even/odd layer number. Select the mode using even layers.",
+  "sampling": "All 40 layers on both ranks; per layer two deterministically chosen distinct routed experts and the shared expert, all three projections. Four nonoverlapping interior quantiles of 8192 consecutive aligned uint16 words per trellis, all scale coordinates. Weigh per-tensor sample fractions by true tensor size in the sampled projections. Empirical storage result; no full-service speed claim.",
+  "native_check": "On each Spark use the actual compressed byte streams and original pages for a GPU bitwise comparison. Report decoder and copy event timings separately for trellises and scales. Include descriptors and raw tails in reported storage.",
+  "qualification": "Persist the recommended 035 and deployed original unless an independently benchmarked complete request service arm passes all gates."
+}

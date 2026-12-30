@@ -1,0 +1,10 @@
+{
+  "rounds": 221,
+  "target_forward_ms": 31.89,
+  "step_ms": 35.46,
+  "tokens": 455,
+  "drafted": 429,
+  "accepted": 233,
+  "per_round": 2.0452488687782804,
+  "moe_ms": 15.613
+}

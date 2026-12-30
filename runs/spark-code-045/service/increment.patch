@@ -1,0 +1,52 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -229,6 +229,10 @@
+ /// expert outputs weighted by wts, summed in slot order. x bf16 [R, D] (row stride x_stride elements), pick int32 and
+ /// wts fp32 [R, slots] contiguous; every pick an expert id (the shared expert is the last).
+ pub fn prompt(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, x: u64, x_stride: usize, pick: u64, wts: u64, out: u64, r: usize, limit: f32) !void {
++    return promptTiles(k,s,ex,sc,x,x_stride,pick,wts,out,r,limit,true);
++}
++
++fn promptTiles(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, x: u64, x_stride: usize, pick: u64, wts: u64, out: u64, r: usize, limit: f32, tight:bool) !void {
+     const d: usize = ex.dims;
+     const i: usize = ex.width;
+     const e: usize = ex.count;
+@@ -246,8 +250,8 @@
+     const p = r * slots;
+     const maxu = @min(p, e);
+     const maxm = memberStride(r);
+-    const n_gu = listLen(p, maxu, mma_rows_gu);
+-    const n_d = listLen(p, maxu, rows_rows_d);
++    var n_gu = listLen(p, maxu, mma_rows_gu);
++    var n_d = listLen(p, maxu, rows_rows_d);
+     const mma = k.mma[range(ex.k2_gu[0], ex.k2_gu[1])] orelse return error.MissingKernel;
+     const down = k.rows[range(ex.k2_d[0], ex.k2_d[1])] orelse return error.MissingKernel;
+ 
+@@ -256,6 +260,27 @@
+     a.add(sc.counts);
+     i32a(&a, p);
+     try launch(k.group_count, s, .{ e, 1, 1 }, place_threads, &a);
++    if(tight and e==385 and slots==7) {
++        var host_counts:[385]i32=undefined;
++        try s.synchronize();
++        try s.d.check(s.d.api.cuMemcpyDtoH_v2(&host_counts,sc.counts,@sizeOf(@TypeOf(host_counts))),"expert member counts");
++        var gu:usize=0;
++        var dn:usize=0;
++        var total:usize=0;
++        for(host_counts) |count| {
++            if(count<0 or count>r) return error.BadExpertCount;
++            const members:usize=@intCast(count);
++            total+=members;
++            gu+=(members+mma_rows_gu-1)/mma_rows_gu;
++            dn+=(members+rows_rows_d-1)/rows_rows_d;
++        }
++        if(total!=p or gu>n_gu or dn>n_d or gu==0 or dn==0) return error.BadExpertCount;
++        n_gu=gu;
++        n_d=dn;
++        const Notice=struct {var seen=std.atomic.Value(bool).init(false);};
++        if(!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))
++            std.debug.print("rsi exact expert tiles {d} {d}\n",.{gu,dn});
++    }
+ 
+     a = .{};
+     for ([_]u64{ pick, sc.counts, sc.ids, sc.count, sc.members }) |v| a.add(v);

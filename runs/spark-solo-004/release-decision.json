@@ -1,0 +1,7 @@
+{
+  "deployed": true,
+  "active": "solo-004",
+  "parent": "solo-003",
+  "arm": "EXPERT_FIRST",
+  "rollback": "~/.local/state/spark-rsi/deployments/solo-004/rollback.sh"
+}

@@ -1,0 +1,72 @@
+{
+  "reference": "wide",
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "split": "validation",
+  "repeats": 5,
+  "tasks": [
+    {
+      "id": "v14-ints",
+      "prompt": "List all odd numbers from 845 through 881 inclusive in ascending order. Output only comma-separated numbers.",
+      "expected": [
+        845,
+        847,
+        849,
+        851,
+        853,
+        855,
+        857,
+        859,
+        861,
+        863,
+        865,
+        867,
+        869,
+        871,
+        873,
+        875,
+        877,
+        879,
+        881
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "v14-line",
+      "prompt": "Transcribe the text after the colon exactly: The new reference sample sat on the center shelf while the assistant inspected the seal on the collection tube.",
+      "expected": "The new reference sample sat on the center shelf while the assistant inspected the seal on the collection tube.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "v14-rank",
+      "prompt": "The sample counts were 756, 611, 843 and 689. Report all four in increasing order. Use only comma-separated numbers.",
+      "expected": [
+        611,
+        689,
+        756,
+        843
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "v14-long",
+      "prompt": "The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The assistant cleaned the instrument after each set of measurements. The check standard carries label JY-518 and the blank carries label MA-746. Give only the check standard label.",
+      "expected": "JY-518",
+      "check": "exact",
+      "max_tokens": 192
+    }
+  ]
+}

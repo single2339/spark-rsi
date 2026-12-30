@@ -1,0 +1,73 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -732,6 +732,7 @@
+             for (input.seq, 0..) |id, j| m.ids64[j] = id;
+             try prompt.begin(e, ch, m.ids64[0..n], 0, m.host_pos);
+         }
++        var tail_only = false;
+         for (0..c.layers) |li| {
+             var rows: usize = 0;
+             for (inputs, states, 0..) |input, *state, j| {
+@@ -753,7 +754,29 @@
+                 routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
+                 rows += ch.n;
+             }
+-            if (rows >= exl3_experts.exact_rows) {
++            const min_rows = exl3_experts.exact_rows;
++            tail_only = li + 1 == c.layers and rows >= min_rows and inputs.len <= min_rows and m.ch.cap >= min_rows;
++            if (tail_only) {
++                // Only these rows reach the language head. KV and draft taps already cover the full prompt.
++                const packed_fields = [_]u64{ m.ch.x, m.ch.pick, m.ch.wts };
++                const strides = [_]usize{ c.hidden * 2, e.slots() * 4, e.slots() * 4 };
++                for (routed[0..inputs.len], 0..) |g, j| {
++                    const fields = [_]u64{ g.x, g.pick, g.wts };
++                    for (packed_fields, fields, strides) |dst, src, stride| {
++                        try e.s.d.check(e.s.d.api.cuMemcpyDtoDAsync_v2(dst + j * stride, src + (g.rows - 1) * stride, stride, e.s.handle), "pack final row");
++                    }
++                }
++                // Reuse the exact prompt kernel with initialized padding. Only the real rows are gathered.
++                var ready = inputs.len;
++                while (ready < min_rows) {
++                    const count = @min(ready, min_rows - ready);
++                    for (packed_fields, strides) |dst, stride| {
++                        try e.s.d.check(e.s.d.api.cuMemcpyDtoDAsync_v2(dst + ready * stride, dst, count * stride, e.s.handle), "pad final rows");
++                    }
++                    ready += count;
++                }
++                try exl3_experts.prompt(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, m.ch.x, c.hidden, m.ch.pick, m.ch.wts, m.ch.pm, min_rows, c.swiglu_limit);
++            } else if (rows >= min_rows) {
+                 const ws: exl3_experts.RoutedRows = .{ .x = m.ch.x, .pick = m.ch.pick, .wts = m.ch.wts, .out = m.ch.pm, .rows = m.ch.cap };
+                 try exl3_experts.promptBatch(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, ws, routed[0..inputs.len], c.swiglu_limit);
+             } else {
+@@ -762,9 +785,11 @@
+             {
+                 try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
+                 errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
+-                for (states) |*state| {
++                for (states, 0..) |*state, j| {
+                     const ch = &state.ch;
+-                    try prompt.gather(e, ch, ch.pm, ch.gm);
++                    if (tail_only) {
++                        try e.comm.allGather(m.ch.pm + j * c.hidden * 4, ch.gm, c.hidden, .f32, e.s);
++                    } else try prompt.gather(e, ch, ch.pm, ch.gm);
+                 }
+             }
+             try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
+@@ -772,7 +797,16 @@
+         }
+         for (inputs, states, 0..) |input, *state, i| {
+             const ch = &state.ch;
+-            try prompt.head(e, ch);
++            if (tail_only) {
++                var tail = ch.*;
++                const last = ch.n - 1;
++                tail.n = 1;
++                tail.h += last * c.hc * c.hidden * 2;
++                tail.pre += last * c.hc * 4;
++                tail.post += last * c.hc * 4;
++                tail.comb += last * c.hc * c.hc * 4;
++                try prompt.head(e, &tail);
++            } else try prompt.head(e, ch);
+             if (m.dr) |*dr| {
+                 const dw = c.hidden;
+                 for (0..c.dspark_taps.slice().len) |j| try e.ops.copyRows(e.s, prompt.tapRows(e, ch, j), dw * 2, dr.at + j * dw * 2, dr.taps_w * 2, dw * 2, ch.n);

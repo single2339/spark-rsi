@@ -1,0 +1,101 @@
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -1069,6 +1069,40 @@
+     try e.comm.allGather(src, dst, ch.n * e.c.hidden, .f32, e.s);
+ }
+ 
++// Trace-only binary. Report the logical packed weights of distinct experts, once per layer invocation.
++var trace_seen: [40][385]bool = @splat(@splat(false));
++
++pub fn traceRoute(e: *const Engine, li: usize, pick: u64, n: usize, slots: usize, phase: []const u8) !void {
++    const ex = e.w.layers[li].experts;
++    if (ex.count != 385 or li >= trace_seen.len or slots != 7) return error.TraceShape;
++    const a = std.heap.page_allocator;
++    const ids = try a.alloc(i32, n * slots);
++    defer a.free(ids);
++    try e.s.synchronize();
++    try e.d.check(e.d.api.cuMemcpyDtoH_v2(ids.ptr, pick, ids.len * 4), "trace picks");
++    var widths: [3][385]u32 = undefined;
++    for ([_]u64{ex.gate_k2, ex.up_k2, ex.down_k2}, 0..) |src, j|
++        try e.d.check(e.d.api.cuMemcpyDtoH_v2(&widths[j], src, 385 * 4), "trace widths");
++    var unique: [385]bool = @splat(false);
++    var count: usize = 0;
++    var bytes: u64 = 0;
++    var new_bytes: u64 = 0;
++    for (ids) |raw| {
++        if (raw < 0 or raw >= ex.count) return error.TracePick;
++        const id: usize = @intCast(raw);
++        if (unique[id]) continue;
++        unique[id] = true;
++        count += 1;
++        const gu = @as(u64, ex.dims) * ex.width * (widths[0][id] + widths[1][id]);
++        const dn = @as(u64, ex.down_k) * ex.down_n * widths[2][id];
++        const packed_size = (gu + dn) / 16;
++        bytes += packed_size;
++        if (!trace_seen[li][id]) new_bytes += packed_size;
++        trace_seen[li][id] = true;
++    }
++    std.debug.print("{{\"route_trace\":\"{s}\",\"layer\":{d},\"rows\":{d},\"unique\":{d},\"packed_bytes\":{d},\"new_bytes\":{d}}}\n", .{phase, li, n, count, bytes, new_bytes});
++}
++
+ /// Layer `li`'s FFN mixes: hc_pre_pf with the gathered attention partials posted into the streams first; x the MoE's
+ /// input rows, pre_f / post / comb the FFN's.
+ pub fn ffnMixes(e: *const Engine, ch: *Chunk, li: usize) !void {
+@@ -1099,6 +1133,7 @@
+         try tri_norm.route(e.t, ch.logits, 0, lay.gate_b, c.top_k, c.routed_scaling, shared_id, ch.pick, ch.wts, n, c.experts, sl);
+     }
+     try routeSpans(e, ch, lay, shared_id, sl, kc);
++    try traceRoute(e, li, ch.pick, n, sl, "prefill");
+     if (e.two) |t| return t.experts(e, ch, lay); // 2D: gate / up here, the intermediate's exchange, down here
+     // routed(): a chunk of fewer than EXACT_ROWS rows takes the decode window's fused path and scratch
+     if (n < exl3_experts.exact_rows) return exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, ch.x, d, ch.pick, ch.wts, ch.pm, n, c.swiglu_limit);
+--- a/zig/src/families/dsv41/round.zig
++++ b/zig/src/families/dsv41/round.zig
+@@ -406,7 +406,7 @@
+         rd.pf_out = false;
+     }
+ 
+-    pub const max_clocks = 512;
++    pub const max_clocks = 1024;
+     pub const clock_start = 250; // the forward's start
+     pub const clock_wait = 251; // before a stretch: the GPU waiting on the host since the last clock
+     pub const clock_tail = 252; // after a stretch: its work past its last phase
+@@ -739,6 +739,7 @@
+     const kc = try tri_norm.rowmmGate(e.t, rd.x, c.hidden, lay.gate_w, rd.gl, R, c.hidden, c.experts);
+     try tri_norm.route(e.t, rd.gl, kc, lay.gate_b, c.top_k, c.routed_scaling, lay.experts.count - 1, rd.pick, rd.mw, R, c.experts, sl);
+     try rd.mark(e, .m_rt);
++    try prompt.traceRoute(e, li, rd.pick, R, sl, "decode");
+     if (e.two) |tw| {
+         // 2D (round2d.experts, the profile's marks between): gate / up, the intermediate's exchange, down
+         try exl3_experts2d.decodeGateUp(e.ex, e.s, lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit);
+@@ -746,7 +747,20 @@
+         try tw.catRank(e, ch.xsd.xd, tw.xd_full, R * ch.xsd.slots, tw.gu, 2);
+         try rd.mark(e, .m_x);
+         try exl3_experts2d.decodeDown(e.ex, e.s, lay.experts, ch.xsd, tw.xd_full, rd.pick, rd.mw, rd.pm, R);
+-    } else try exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit);
++    } else {
++        var launches = try exl3_experts.decodeLaunches(lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit);
++        for (&launches) |*l| {
++            const f = switch (l.kernel) {
++                .prep => e.ex.decode_prep,
++                .gate_up => e.ex.cp[l.range][0] orelse return error.MissingKernel,
++                .down => e.ex.cp[l.range][1] orelse return error.MissingKernel,
++            };
++            try cuda.launch.launch(f, l.cfg, e.s, &l.args);
++            try rd.mark(e, switch (l.kernel) {
++                .prep => .expert_prep, .gate_up => .expert_gate_up, .down => .expert_down,
++            });
++        }
++    }
+     // the prefetch behind the experts: the next layer's attention mix and input linears (an Engram layer: the first
+     // 4 MiB of its wkv), after the last layer the head
+     if (li + 1 < e.w.layers.len) {
+@@ -776,7 +790,7 @@
+ /// A round's GPU time by phase (tf-dsv41-lanes --profile 2): a timing event on the main stream at each phase's end,
+ /// the elapsed times read after the round. Eager rounds only (in a graph the events would be captured).
+ pub const PhaseTimer = struct {
+-    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x };
++    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x, expert_prep, expert_gate_up, expert_down };
+     pub const phases = @typeInfo(Phase).@"enum".field_names;
+     const max_marks = 1024;
+     events: []cuda.Event,

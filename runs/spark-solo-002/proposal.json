@@ -1,0 +1,6 @@
+{
+  "first": "SMALL_BLOCK",
+  "second": "COST_TABLE",
+  "hypothesis": "For a single eager Chinese prose stream with requested depth <=3, running the DSpark mask at width 3 instead of 5 will raise useful tokens per millisecond because the measured width-3 verification cost (9.12 s for 904 tokens at 600/600 accepted) is cheaper per accepted token than width 5 (6.81 s at 720/720), and the smaller mask preserves all requested predictions under normal target verification.",
+  "quality": "Exact check: on the same 2x GB10 setup, run one greedy active Chinese prose stream at requested depth <=3 with identical prompts and seed; compare accepted tokens, drafted tokens, rounds, seconds, and tps against the current width-5 baseline. Pass only if accepted equals drafted (no verification loss), all requested predictions are preserved, and tps exceeds the width-5 baseline for that stream; fail if acceptance drops below 100% or tps does not improve. Fallback ranking: if SMALL_BLOCK loses, try COST_TABLE next, then FULL_BLOCK."
+}

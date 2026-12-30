@@ -1,0 +1,6 @@
+{
+  "phase": "grouped-moe-allgather",
+  "file": "zig/src/families/dsv41/model.zig",
+  "source_sha256": "d5556fb40c442f7c461fc40967e2b2853f58afeef3b4c93ec59053651fc19638",
+  "hypothesis": "The per-request `prompt.gather` calls in the TP2 MoE output path each open their own NCCL all-gather. Wrapping them in a single NCCL group (start once, issue all gathers, end once) lets NCCL coalesce the 4-FIFO TP2 collectives across the 414 prefill rows into one launch, reducing per-request launch overhead and inter-rank skew without changing arithmetic, dtype, or layout. Attention gathers remain ungrouped because their outputs alias shared scratch."
+}

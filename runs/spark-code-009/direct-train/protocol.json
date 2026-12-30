@@ -1,0 +1,91 @@
+{
+  "settings": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "baseline": "unmodified binaries",
+  "candidate": "coalesced grouped prefill with folded 32-row gate/up",
+  "repeats": 4,
+  "tasks": [
+    {
+      "id": "engine-train-sequence",
+      "prompt": "Output only the integers from 201 through 224 inclusive in increasing order, separated by commas. No explanation.",
+      "max_tokens": 192,
+      "check": "numbers",
+      "expected": [
+        201,
+        202,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        213,
+        214,
+        215,
+        216,
+        217,
+        218,
+        219,
+        220,
+        221,
+        222,
+        223,
+        224
+      ]
+    },
+    {
+      "id": "engine-train-copy",
+      "prompt": "Copy the following words exactly as one space-separated line. Do not add punctuation or explanation.\namber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc",
+      "max_tokens": 192,
+      "check": "exact",
+      "expected": "amber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc"
+    },
+    {
+      "id": "engine-train-squares",
+      "prompt": "Return only a JSON array containing the squares of integers 1 through 12 in increasing input order. No markdown.",
+      "max_tokens": 192,
+      "check": "json",
+      "expected": [
+        1,
+        4,
+        9,
+        16,
+        25,
+        36,
+        49,
+        64,
+        81,
+        100,
+        121,
+        144
+      ]
+    },
+    {
+      "id": "engine-train-extract",
+      "prompt": "Experiment note 1: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 2: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 3: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 4: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 5: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 6: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 7: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 8: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 9: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 10: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 11: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 12: keep model weights fixed and compare engine execution with a fixed request workload.\nThe measurements are: device A=17, B=23, C=19, D=31, E=29, F=37, G=41, H=43, I=47, J=53, K=59, L=61. Return only a JSON array of these measurement values in device order A through L. No explanation.",
+      "max_tokens": 192,
+      "check": "json",
+      "expected": [
+        17,
+        23,
+        19,
+        31,
+        29,
+        37,
+        41,
+        43,
+        47,
+        53,
+        59,
+        61
+      ]
+    }
+  ]
+}

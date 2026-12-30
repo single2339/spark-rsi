@@ -1,0 +1,6 @@
+{
+  "phase": "warm-exclusive-prefill-clock",
+  "file": "zig/src/families/dsv41/model.zig",
+  "source_sha256": "04f7b43c836e01beb6d8fb108fa26219f4ab53954dd89b70bd21371fa8b5c401",
+  "hypothesis": "Distinguish first-use overhead from steady-state prefill and check every head logit across three passes."
+}

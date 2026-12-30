@@ -1,0 +1,499 @@
+--- a/zig/src/core/lane_host.zig
++++ b/zig/src/core/lane_host.zig
+@@ -322,6 +322,60 @@
+ 
+     /// Prefills the next queued request into a free lane; false when none waits or no lane is free.
+     fn admitOne(h: *LaneHost) bool {
++        const batch = h.core.backend.vtable.prefill_group orelse return h.admitNext(null);
++        // Coalesce a small burst of short text jobs before admitting, when idle.
++        h.lock();
++        const should_wait = !h.closing and h.cancels.items.len == 0 and
++            h.admitted.items.len == 0 and h.info_.lanes >= 2 and
++            h.queued.items.len >= 1 and h.queued.items.len < 4 and
++            h.queued.items[0].request.images.len == 0 and
++            h.queued.items[0].request.prompt.len >= 1 and
++            h.queued.items[0].request.prompt.len <= 512;
++        if (should_wait) {
++            h.unlock();
++            std.Io.sleep(h.io, .fromMilliseconds(4), .awake) catch {};
++            h.takeCancels();
++            h.lock();
++        }
++        var count: usize = 0;
++        var rows: usize = 0;
++        for (h.queued.items) |job| {
++            const r = job.request;
++            if (count == 4 or count + h.admitted.items.len >= h.info_.lanes or
++                r.images.len != 0 or r.prompt.len == 0 or r.prompt.len > 512 - rows) break;
++            count += 1;
++            rows += r.prompt.len;
++        }
++        h.unlock();
++        if (count < 2 or rows < 64) return h.admitNext(null);
++        var jobs: [4]*Job = undefined;
++        var streams: [4]*lanes.Stream = undefined;
++        var used: usize = 0;
++        var progress = false;
++        while (used < count) {
++            var ready: ?*Job = null;
++            if (!h.admitNext(&ready)) break;
++            progress = true;
++            const job = ready orelse break;
++            jobs[used] = job;
++            streams[used] = &job.stream;
++            used += 1;
++            // A cache lookup's saved entry is consumed before looking up another.
++            if (job.entry != null) break;
++        }
++        if (used == 0) return progress;
++        if (used >= 2) batch(h.core.backend.ptr, streams[0..used]) catch |err| {
++            for (jobs[0..used]) |job| _ = h.drop(job, h.words(err));
++            return true;
++        };
++        var again = true;
++        for (jobs[0..used]) |job| {
++            if (!h.startJob(job)) again = false;
++        }
++        return again;
++    }
++
++    fn admitNext(h: *LaneHost, staged: ?*?*Job) bool {
+         h.lock();
+         if (h.queued.items.len == 0 or h.admitted.items.len >= h.info_.lanes) {
+             h.unlock();
+@@ -392,6 +446,16 @@
+         job.started = true;
+         const began = std.Io.Clock.awake.now(h.io).toNanoseconds();
+         job.began = began;
++        if (staged) |next| {
++            next.* = job;
++            return true;
++        }
++        return h.startJob(job);
++    }
++
++    fn startJob(h: *LaneHost, job: *Job) bool {
++        const r = job.request;
++        const began = job.began;
+         if (h.loneFits(job)) return h.runLone(job, began);
+         if (h.interleave_ns > 0 and r.images.len == 0) job.stream.between = .{ .ptr = h, .wanted = betweenWanted, .run = between };
+         h.filling = job;
+--- a/zig/src/core/lanes/backend.zig
++++ b/zig/src/core/lanes/backend.zig
+@@ -49,6 +49,7 @@
+     pub const VTable = struct {
+         /// Prefill the stream's prompt into its caches (and its draft head's).
+         prefill: *const fn (ptr: *anyopaque, s: *Stream) anyerror!void,
++        prefill_group: ?*const fn (ptr: *anyopaque, streams: []const *Stream) anyerror!void = null,
+         /// Draw the first token from the prompt's last row at `position`; a handle to it.
+         first: *const fn (ptr: *anyopaque, s: *Stream, position: u64) anyerror!u64,
+         /// Feed one token and queue the draw of the next at `position` (a one-token round); a handle to it.
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -61,6 +61,7 @@
+     decode_prep: cuda.Function, // <__nv_bfloat16>
+     mma: [3]?cuda.Function = @splat(null), // grouped_mma_kernel<CB, LO, HI, FOLD true, KB 4> by range()
+     rows: [3]?cuda.Function = @splat(null), // grouped_rows_kernel<CB, 8, 4, 1, LO, HI, 2, FOLD false> by range()
++    rows_fold: [3]?cuda.Function = @splat(null), // grouped_rows_kernel<CB, 8, 4, 1, LO, HI, 2, FOLD true> by range()
+     cp: [3][2]?cuda.Function = @splat(@splat(null)), // grouped_cp_kernel<CB, 8, 4, 3, LO, HI, EPI> by range(), EPI - 1
+ 
+     /// experts.cu's cubin and the codebook's (experts_cb<codebook>.cu); kernels by name (the anonymous namespace's
+@@ -103,8 +104,12 @@
+                 var t: [8]i64 = undefined;
+                 if (!templateArgs(name[at + "19grouped_rows_kernel".len ..], &t)) continue;
+                 // <CB, NT, W, PF, LO, HI, G, FOLD>
+-                if (t[0] != codebook or t[1] != 8 or t[2] != 4 or t[3] != 1 or t[6] != 2 or t[7] != 0) continue;
+-                k.rows[range(@intCast(t[4]), @intCast(t[5]))] = try fnByName(cb, name);
++                if (t[0] != codebook or t[1] != 8 or t[2] != 4 or t[3] != 1 or t[6] != 2) continue;
++                if (t[7] == 0) {
++                    k.rows[range(@intCast(t[4]), @intCast(t[5]))] = try fnByName(cb, name);
++                } else if (t[7] == 1) {
++                    k.rows_fold[range(@intCast(t[4]), @intCast(t[5]))] = try fnByName(cb, name);
++                }
+             } else if (std.mem.indexOf(u8, name, "17grouped_cp_kernelI")) |at| {
+                 var t: [7]i64 = undefined;
+                 if (!templateArgs(name[at + "17grouped_cp_kernel".len ..], &t)) continue;
+@@ -184,6 +189,45 @@
+ 
+ fn i32a(a: *cuda.Args, v: usize) void {
+     a.add(@as(c_int, @intCast(v)));
++}
++
++pub const RoutedRows = struct { x: u64, pick: u64, wts: u64, out: u64, rows: usize };
++
++/// Experimental: pack independent routed row groups into ws, run prompt once, scatter fp32 outputs back.
++/// Caller guarantees disjoint allocated buffers; ws.rows is capacity; groups have contiguous unpadded
++/// bf16[R,D], int32[R,slots], f32[R,slots], distinct f32[R,D] output.
++pub fn promptBatch(k: *const Kernels, s: cuda.Stream, ex: weights.Experts, sc: Scratch, ws: RoutedRows, groups: []const RoutedRows, limit: f32) !void {
++    if (groups.len == 0) return error.NoGroups;
++    const d: usize = ex.dims;
++    const slots = sc.slots;
++    var total: usize = 0;
++    for (groups) |g| {
++        if (g.rows == 0) return error.NoGroups;
++        if (g.rows > @min(ws.rows, sc.rows) - total) return error.NotAPromptChunk;
++        total += g.rows;
++    }
++    if (total > ws.rows or total > sc.rows or total < exact_rows) return error.NotAPromptChunk;
++    const xb = d * @sizeOf(u16);
++    const pb = slots * @sizeOf(i32);
++    const wb = slots * @sizeOf(f32);
++    const ob = d * @sizeOf(f32);
++    var off: usize = 0;
++    for (groups) |g| {
++        const dst_x = ws.x + off * xb;
++        const dst_p = ws.pick + off * pb;
++        const dst_w = ws.wts + off * wb;
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_x, g.x, g.rows * xb, s.handle), "pack rows");
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_p, g.pick, g.rows * pb, s.handle), "pack rows");
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(dst_w, g.wts, g.rows * wb, s.handle), "pack rows");
++        off += g.rows;
++    }
++    try prompt(k, s, ex, sc, ws.x, d, ws.pick, ws.wts, ws.out, total, limit);
++    off = 0;
++    for (groups) |g| {
++        const src = ws.out + off * ob;
++        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
++        off += g.rows;
++    }
+ }
+ 
+ /// routed(x, pick, wts, ex, s, out, R, limit, ACT_F32) on a prompt chunk (R >= 64): out fp32 [R, D] = each row's slots'
+@@ -242,12 +286,20 @@
+     for ([_]usize{ d, slots, e }) |v| i32a(&a, v);
+     try launch(k.rot_in, s, .{ p, d / 128, 2 }, 32, &a);
+ 
+-    // gate and up: grid (1, N / 64, pairs x 2 matrices), the K splits summed in the program (FOLD)
+-    a = .{};
+-    for ([_]u64{ sc.xg, sc.xu, ex.gate_ptr, ex.up_ptr, ex.gate_k2, ex.up_k2, sc.ids, sc.count, sc.members, sc.z }) |v| a.add(v);
+-    for ([_]usize{ d, i, p, cgu[2], cgu[1], maxm, slots, n_gu }) |v| i32a(&a, v);
+-    a.add(sc.work_gu);
+-    if (n_gu > 0) try launch(mma, s, .{ 1, i / mma_cols, n_gu * 2 }, 256, &a);
++    // gate and up: folded grouped_rows when available for this shape, else the MMA path
++    const fold_gu = if (d == 5120 and i == 1152 and cgu[2] == 4) k.rows_fold[range(ex.k2_gu[0], ex.k2_gu[1])] else null;
++    a = .{};
++    if (fold_gu) |fg| {
++        for ([_]u64{ sc.xg, sc.xu, ex.gate_ptr, ex.up_ptr, ex.gate_k2, ex.up_k2, sc.ids, sc.count, sc.members, sc.z }) |v| a.add(v);
++        for ([_]usize{ d, i, p, cgu[2], maxm, slots, n_d }) |v| i32a(&a, v);
++        a.add(sc.work_d);
++        if (n_d > 0) try launch(fg, s, .{ 1, i / 128, 2 * n_d }, 128, &a);
++    } else {
++        for ([_]u64{ sc.xg, sc.xu, ex.gate_ptr, ex.up_ptr, ex.gate_k2, ex.up_k2, sc.ids, sc.count, sc.members, sc.z }) |v| a.add(v);
++        for ([_]usize{ d, i, p, cgu[2], cgu[1], maxm, slots, n_gu }) |v| i32a(&a, v);
++        a.add(sc.work_gu);
++        if (n_gu > 0) try launch(mma, s, .{ 1, i / mma_cols, n_gu * 2 }, 256, &a);
++    }
+ 
+     a = .{};
+     for ([_]u64{ sc.z, pick, ex.svh_g, ex.svh_u, ex.suh_d, sc.xd }) |v| a.add(v);
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -38,7 +38,7 @@
+ pub var logits_sha = false;
+ 
+ /// The primitives rank 0 sends rank 1 (each frame: kind u8, step u64, its fields little-endian).
+-pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9 };
++pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9, fill_group = 10 };
+ 
+ /// A frame being written.
+ pub const Wire = struct {
+@@ -267,6 +267,7 @@
+     slot: usize,
+     base: usize,
+     end: usize,
++    prefetched: bool = false,
+     first: u64 = 0, // the prompt's draw (a handle)
+     held: [draft.max_block]u32 = undefined,
+     confs: [draft.max_block]f32 = undefined,
+@@ -310,6 +311,7 @@
+     vision: ?*@import("vision.zig").Vision = null, // rank 0's tower (a vision checkpoint served with its kit's vision/)
+     step: u64 = 0,
+     wire: Wire = .{},
++    staging: bool = false,
+     streams: std.AutoHashMapUnmanaged(*const lanes.Stream, Lane) = .empty,
+     wc: [window_rows]lanes.config.Cost = undefined, // the window costs (init)
+     sc: [max_rows]lanes.config.Cost = undefined, // the shared forwards' costs (init)
+@@ -348,6 +350,7 @@
+     pub fn backend(self: *Lanes) be.Backend {
+         return .{ .ptr = self, .vtable = &.{
+             .prefill = prefillFn,
++            .prefill_group = prefillGroupFn,
+             .first = firstFn,
+             .queue = queueFn,
+             .read = readFn,
+@@ -428,6 +431,56 @@
+         };
+     }
+ 
++    fn prefillGroupFn(ptr: *anyopaque, streams: []const *lanes.Stream) anyerror!void {
++        try of(ptr).prefillGroup(streams);
++    }
++
++    pub fn prefillGroup(self: *Lanes, streams: []const *lanes.Stream) !void {
++        const m = self.m;
++        if (streams.len < 2 or streams.len > max_streams or m.world != 2 or m.eng.two != null) return;
++        var total: usize = 0;
++        for (streams) |s| {
++            const n = s.prompt().len;
++            if (s.images.len != 0 or s.reuse.saved != null or n == 0 or n > 512 - total) return;
++            total += n;
++        }
++        if (total < 64) return;
++        var inputs: [max_streams]Model.FillInput = undefined;
++        var staged: usize = 0;
++        errdefer for (streams[0..staged]) |stream| releaseFn(self, stream);
++        self.staging = true;
++        defer self.staging = false;
++        for (streams, 0..) |s, j| {
++            prefillFnImpl(self, s) catch |err| {
++                if (err == error.ContextFull or err == error.NoFreeSlot) {
++                    for (streams[0..staged]) |stream| releaseFn(self, stream);
++                    return;
++                }
++                return err;
++            };
++            staged += 1;
++            const lane = self.streams.get(s).?;
++            inputs[j] = .{ .slot = lane.slot, .base = lane.base, .seq = self.seqs[lane.slot].items };
++        }
++        if (try self.begin(.fill_group)) {
++            try self.wire.int(self.gpa, u32, @intCast(streams.len));
++            for (inputs[0..streams.len]) |input| {
++                try self.wire.int(self.gpa, u32, @intCast(input.slot));
++                try self.wire.int(self.gpa, u64, input.base);
++            }
++            try self.flush();
++        }
++        const vocab = m.vocab;
++        const logits = try self.gpa.alloc(f32, vocab * streams.len);
++        defer self.gpa.free(logits);
++        try m.fillGroup(inputs[0..streams.len], logits);
++        for (streams, 0..) |s, j| {
++            const lane = self.streams.getPtr(s).?;
++            lane.first = self.take(try draw(logits[j * vocab ..][0..vocab], s.prompt().len, s.sampling));
++            lane.prefetched = true;
++        }
++    }
++
+     fn prefillFnImpl(ptr: *anyopaque, s: *lanes.Stream) anyerror!void {
+         const self = of(ptr);
+         const m = self.m;
+@@ -436,6 +489,10 @@
+         defer if (self.prof) |*p| {
+             p.prefill += m.now() - t0;
+             p.prefills += 1;
++        };
++        if (self.streams.getPtr(s)) |lane| if (lane.prefetched) {
++            lane.prefetched = false;
++            return;
+         };
+         const ids = s.prompt();
+         const len = ids.len;
+@@ -548,6 +605,7 @@
+             }
+             try m.setImages(spans.items, rows.items);
+         }
++        if (self.staging) return;
+         const replay = len -| m.cfg.window;
+         var start: usize = 0;
+         if (kept) |sn| {
+@@ -981,6 +1039,7 @@
+             7 => .snap_drop,
+             8 => .fill_images,
+             9 => .done,
++            10 => .fill_group,
+             else => return error.BadFrame,
+         };
+         if (try r.int(u64) != step) return error.OutOfStep;
+@@ -999,6 +1058,17 @@
+                 try r.ids(gpa, &seqs[slot]);
+                 m.fillBegin(slot, @intCast(base)) catch |err| refused(err);
+                 m.fill_seq = seqs[slot].items;
++            },
++            .fill_group => {
++                const count = try r.int(u32);
++                if (count < 2 or count > max_streams) return error.BadFrame;
++                var inputs: [max_streams]Model.FillInput = undefined;
++                for (inputs[0..count]) |*input| {
++                    const id = try r.int(u32);
++                    if (id >= max_streams) return error.BadSlot;
++                    input.* = .{ .slot = id, .base = @intCast(try r.int(u64)), .seq = seqs[id].items };
++                }
++                try m.fillGroup(inputs[0..count], null);
+             },
+             .fill_chunk => {
+                 const start: usize = @intCast(try r.int(u64));
+--- a/zig/src/families/dsv41/lanes_main.zig
++++ b/zig/src/families/dsv41/lanes_main.zig
+@@ -200,7 +200,9 @@
+     const started = std.Io.Timestamp.now(io, .awake);
+     while (finished < reqs.len) {
+         // admit while a lane is free (the host's admission: one prompt pass at a time, before the rounds)
+-        while (admitted < reqs.len and core.activeCount() < par) {
++        const first = admitted;
++        var batch: [dsv41.model.max_streams]*lanes.Stream = undefined;
++        while (admitted < reqs.len and core.activeCount() + admitted - first < par) {
+             const r = &reqs[admitted];
+             const j = &jobs[admitted];
+             j.* = .{ .req = r, .index = admitted, .proposer = try lanes.SuffixLookup.init(gpa, .{ .min_match = 4 }), .stream = undefined, .began = std.Io.Timestamp.now(io, .awake) };
+@@ -214,7 +216,12 @@
+                 .drafts = !serial,
+                 .proposer = j.proposer.proposer(),
+             });
++            batch[admitted - first] = &j.stream;
+             admitted += 1;
++        }
++        try ln.prefillGroup(batch[0 .. admitted - first]);
++        for (jobs[first..admitted]) |*j| {
++            const r = j.req;
+             core.addStream(&j.stream) catch |err| {
+                 try w.print("{{\"rank\": 0, \"request\": {d}, \"name\": \"{s}\", \"error\": \"{s}\"}}\n", .{ j.index, r.name, @errorName(err) });
+                 try w.flush();
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -685,6 +685,102 @@
+         return true;
+     }
+ 
++    pub const FillInput = struct { slot: usize, base: usize, seq: []const i32 };
++
++    pub fn fillGroup(m: *Model, inputs: []const FillInput, logits: ?[]f32) !void {
++        const e = &m.eng;
++        const c = e.c;
++        const Group = struct { ch: prompt.Chunk, view: prompt.Caches, shared: prompt.Shared = .{} };
++        var total: usize = 0;
++        if (inputs.len < 2 or inputs.len > max_streams or e.two != null) return error.BadChunk;
++        for (inputs) |input| {
++            if (input.seq.len == 0 or input.seq.len > 512 - total or input.slot >= m.streams) return error.BadChunk;
++            total += input.seq.len;
++        }
++        m.joinAhead();
++        m.fill_seq = &.{};
++        var arena = try prompt.Arena.init(e.d, 0);
++        defer arena.deinit();
++        defer m.stream.synchronize() catch {};
++        const states = try m.gpa.alloc(Group, inputs.len);
++        defer m.gpa.free(states);
++        var routed: [max_streams]exl3_experts.RoutedRows = undefined;
++        for (inputs, states) |input, *state| {
++            const n = input.seq.len;
++            state.* = .{ .ch = m.ch, .view = try m.caches.view(e, input.slot, input.base) };
++            const ch = &state.ch;
++            ch.cap = n;
++            ch.spans = &.{};
++            ch.ids = try arena.take(n * 8);
++            ch.pos0 = try arena.take(n * 8);
++            ch.h = try arena.take(n * c.hc * c.hidden * 2);
++            ch.h_alt = try arena.take(n * c.hc * c.hidden * 2);
++            ch.pre = try arena.take(n * c.hc * 4);
++            ch.pre_a = try arena.take(n * c.hc * 4);
++            ch.pre_f = try arena.take(n * c.hc * 4);
++            ch.post = try arena.take(n * c.hc * 4);
++            ch.comb = try arena.take(n * c.hc * c.hc * 4);
++            ch.x = try arena.take(n * c.hidden * 2);
++            ch.pick = try arena.take(n * e.slots() * 4);
++            ch.wts = try arena.take(n * e.slots() * 4);
++            ch.pm = try arena.take(n * c.hidden * 4);
++            ch.gm = try arena.take(n * e.world * c.hidden * 4);
++            ch.cidx = try arena.take(n * c.index_topk * 8);
++            if (ch.pool != 0) ch.pool = try arena.take(n * ch.pool_ms);
++            ch.taps = try arena.take(n * c.hidden * 2 * @max(1, c.dspark_taps.slice().len));
++            for (input.seq, 0..) |id, j| m.ids64[j] = id;
++            try prompt.begin(e, ch, m.ids64[0..n], 0, m.host_pos);
++        }
++        for (0..c.layers) |li| {
++            var rows: usize = 0;
++            for (inputs, states, 0..) |input, *state, j| {
++                const ch = &state.ch;
++                const replay = input.seq.len -| c.window;
++                if (li == c.layers / 2 and !try prompt.replayCut(e, ch, &state.view, &state.shared, li, replay, m.host_pos)) return error.BadChunk;
++                if (e.w.layers[li].engram_wkv != null) {
++                    const eh = if (m.eh) |*host| host else return error.NoEngramTables;
++                    eh.ahead_ready = .{ false, false };
++                    eh.ahead_err = null;
++                    try prompt.engramApply(e, ch, eh, li, input.seq);
++                }
++                if (m.dr != null) if (std.mem.indexOfScalar(u16, c.dspark_taps.slice(), @intCast(li))) |tap| try prompt.tap(e, ch, tap);
++                try prompt.attnMixes(e, ch, li);
++                try prompt.attention(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);
++                try prompt.gather(e, ch, ch.pa, ch.ga);
++                try prompt.ffnMixes(e, ch, li);
++                try prompt.routeMoe(e, ch, li);
++                routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
++                rows += ch.n;
++            }
++            if (rows >= exl3_experts.exact_rows) {
++                const ws: exl3_experts.RoutedRows = .{ .x = m.ch.x, .pick = m.ch.pick, .wts = m.ch.wts, .out = m.ch.pm, .rows = m.ch.cap };
++                try exl3_experts.promptBatch(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, ws, routed[0..inputs.len], c.swiglu_limit);
++            } else {
++                for (states) |*state| try prompt.applyMoe(e, &state.ch, li);
++            }
++            for (states) |*state| {
++                const ch = &state.ch;
++                try prompt.gather(e, ch, ch.pm, ch.gm);
++                prompt.endLayer(ch);
++            }
++        }
++        for (inputs, states, 0..) |input, *state, i| {
++            const ch = &state.ch;
++            try prompt.head(e, ch);
++            if (m.dr) |*dr| {
++                const dw = c.hidden;
++                for (0..c.dspark_taps.slice().len) |j| try e.ops.copyRows(e.s, prompt.tapRows(e, ch, j), dw * 2, dr.at + j * dw * 2, dr.taps_w * 2, dw * 2, ch.n);
++                try dr.absorb(e, ch, &m.dpool.?, input.slot, dr.at, ch.n, ch.start);
++            }
++            if (logits) |out| {
++                const host = try m.promptLogitsHost();
++                @memcpy(out[i * host.len ..][0..host.len], host);
++            }
++        }
++        try m.stream.synchronize();
++        std.debug.print("{{\"group_prefill\":{d},\"input_rows\":{d}}}\n", .{ inputs.len, total });
++    }
++
+     /// The prompt's logits (its last row's, the ranks' columns in rank order) after a fill's last chunk.
+     pub fn promptLogits(m: *const Model) u64 {
+         return m.ch.head_g;
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -1081,6 +1081,11 @@
+ /// Model.moe of a prompt chunk: the gate's logits in fp32 (x.float() @ gate_w.float().t(), one cuBLAS GEMM as torch
+ /// issues it), the routing (the shared expert in every row's last slot) and the routed experts: the partial pm [n, D].
+ pub fn moe(e: *const Engine, ch: *Chunk, li: usize) !void {
++    try routeMoe(e, ch, li);
++    try applyMoe(e, ch, li);
++}
++
++pub fn routeMoe(e: *const Engine, ch: *Chunk, li: usize) !void {
+     const lay = e.w.layers[li];
+     const c = e.c;
+     const n = ch.n;
+@@ -1099,6 +1104,13 @@
+         try tri_norm.route(e.t, ch.logits, 0, lay.gate_b, c.top_k, c.routed_scaling, shared_id, ch.pick, ch.wts, n, c.experts, sl);
+     }
+     try routeSpans(e, ch, lay, shared_id, sl, kc);
++}
++
++pub fn applyMoe(e: *const Engine, ch: *Chunk, li: usize) !void {
++    const lay = e.w.layers[li];
++    const c = e.c;
++    const n = ch.n;
++    const d = c.hidden;
+     if (e.two) |t| return t.experts(e, ch, lay); // 2D: gate / up here, the intermediate's exchange, down here
+     // routed(): a chunk of fewer than EXACT_ROWS rows takes the decode window's fused path and scratch
+     if (n < exl3_experts.exact_rows) return exl3_experts.decode(e.ex, e.s, lay.experts, ch.xsd, ch.x, d, ch.pick, ch.wts, ch.pm, n, c.swiglu_limit);
+--- a/zig/src/native/cuda.zig
++++ b/zig/src/native/cuda.zig
+@@ -215,6 +215,12 @@
+                     return x.inner.vtable.prefill(x.inner.ptr, s);
+                 }
+             }.f,
++            .prefill_group = if (v.prefill_group != null) struct {
++                fn f(p: *anyopaque, streams: []const *lanes.Stream) anyerror!void {
++                    const x = bind(p);
++                    return x.inner.vtable.prefill_group.?(x.inner.ptr, streams);
++                }
++            }.f else null,
+             .first = struct {
+                 fn f(p: *anyopaque, s: *lanes.Stream, position: u64) anyerror!u64 {
+                     const x = bind(p);

@@ -1,0 +1,19 @@
+{
+  "rounds": 481,
+  "target_forward_ms": 30.1,
+  "step_ms": 33.63,
+  "tokens": 864,
+  "drafted": 760,
+  "accepted": 381,
+  "forward_mean_ms": 30.103341176715176,
+  "forward_p50_ms": 28.854415,
+  "forward_p95_ms": 37.266714,
+  "commit_hist": {
+    "3": 65,
+    "1": 221,
+    "4": 26,
+    "2": 169
+  },
+  "per_round": 1.7837837837837838,
+  "moe_ms": 13.957
+}

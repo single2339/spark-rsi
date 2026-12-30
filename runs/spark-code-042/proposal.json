@@ -1,0 +1,23 @@
+{
+  "mechanism": "Provisional drafter retains attention/depth, shared expert, and K of six routed experts per layer; routes recomputed from reduced-model residual. Compare against full control.",
+  "candidates": [
+    {
+      "K": 6,
+      "weight": "control"
+    },
+    {
+      "K": 4,
+      "weight": "raw"
+    },
+    {
+      "K": 4,
+      "weight": "normalized"
+    },
+    {
+      "K": 2,
+      "weight": "normalized"
+    }
+  ],
+  "quality_gate": "Causal acceptance: draft tokens accepted only if untouched full-model verification matches; all 40 target layers verified; zero skipped whole-expert visits in 47040 ablations; identical final outputs required.",
+  "cost_gate": "Reject candidate if draft acceptance yields zero consecutive tokens or if mandatory target verification cost exceeds control; no speedup asserted from fewer weights."
+}

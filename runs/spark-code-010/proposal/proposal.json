@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "draft_block_work",
+  "file": "zig/src/families/dsv41/model.zig",
+  "source_sha256": "805399f6b5b2c53556bb4f4d95d5c7f65ad0329f8347c33003f79b06d2ff8974",
+  "hypothesis": "Under the observed multi-row workload (dr.n==8, short steps, few tokens), the drafter's wide pass does more GPU work than needed; temporarily narrowing dr.n to 5 for this short-pass case reduces executed GPU work while preserving all other paths."
+}

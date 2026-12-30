@@ -1,0 +1,28 @@
+{
+  "selected": "THIN2",
+  "scores": {
+    "A": {
+      "tps": 55.75863558109092,
+      "e2e": 53.15258827148968,
+      "mean_ttft_s": 0.14022132824902656,
+      "tokens": 2348,
+      "requests": 16
+    },
+    "B": {
+      "tps": 56.00027682322077,
+      "e2e": 53.39620364875204,
+      "mean_ttft_s": 0.1396090963135066,
+      "tokens": 2348,
+      "requests": 16
+    }
+  },
+  "ratio": 1.004333700773191,
+  "pairs": [
+    1.0049369124403258,
+    1.0037321101971202
+  ],
+  "qualified": true,
+  "match": true,
+  "kernel_exact": true,
+  "reached_120": false
+}

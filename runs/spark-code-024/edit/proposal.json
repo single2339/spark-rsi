@@ -1,0 +1,6 @@
+{
+  "file": "zig/src/families/dsv41/model.zig",
+  "source_sha256": "50db938806b4d9d8d796ddc9795770695ed802bee3ae184e17846b613356d821",
+  "phase": "grouped-attention-gather",
+  "hypothesis": "TP2 attention AllGathers (pa/ga) can be issued as one NCCL group per layer after all streams' attention completes and before any stream's ffnMixes, by reusing each stream's own FP32 pm/gm buffers for pa/ga (attnMixes already consumed the previous gm, and ffnMixes will consume ga before MoE overwrites pm). Splitting the per-stream loop into an attention phase and an ffn/MoE phase lets the grouped gather close before consumers run, preserving ordering on the single CUDA stream and leaving the existing expert gather group untouched."
+}

@@ -1,0 +1,5 @@
+{
+  "candidate": "BITRANK",
+  "rationale": "Nine ballots give exact sorted ranks without shuffle leader dependencies.",
+  "failure_condition": "Ballot overhead exceeds shuffle savings when distinct experts are few."
+}

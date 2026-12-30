@@ -1,0 +1,48 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -706,6 +706,12 @@
+         const states = try m.gpa.alloc(Group, inputs.len);
+         defer m.gpa.free(states);
+         var routed: [max_streams]exl3_experts.RoutedRows = undefined;
++        // Allocate each expert tensor once. Requests own consecutive disjoint rows.
++        const batch_x = try arena.take(total * c.hidden * 2);
++        const batch_pick = try arena.take(total * e.slots() * 4);
++        const batch_wts = try arena.take(total * e.slots() * 4);
++        const batch_out = try arena.take(total * c.hidden * 4);
++        var first_row: usize = 0;
+         for (inputs, states) |input, *state| {
+             const n = input.seq.len;
+             state.* = .{ .ch = m.ch, .view = try m.caches.view(e, input.slot, input.base) };
+@@ -721,10 +727,11 @@
+             ch.pre_f = try arena.take(n * c.hc * 4);
+             ch.post = try arena.take(n * c.hc * 4);
+             ch.comb = try arena.take(n * c.hc * c.hc * 4);
+-            ch.x = try arena.take(n * c.hidden * 2);
+-            ch.pick = try arena.take(n * e.slots() * 4);
+-            ch.wts = try arena.take(n * e.slots() * 4);
+-            ch.pm = try arena.take(n * c.hidden * 4);
++            ch.x = batch_x + first_row * c.hidden * 2;
++            ch.pick = batch_pick + first_row * e.slots() * 4;
++            ch.wts = batch_wts + first_row * e.slots() * 4;
++            ch.pm = batch_out + first_row * c.hidden * 4;
++            first_row += n;
+             ch.gm = try arena.take(n * e.world * c.hidden * 4);
+             ch.cidx = try arena.take(n * c.index_topk * 8);
+             if (ch.pool != 0) ch.pool = try arena.take(n * ch.pool_ms);
+@@ -755,7 +762,15 @@
+             }
+             if (rows >= exl3_experts.exact_rows) {
+                 const ws: exl3_experts.RoutedRows = .{ .x = m.ch.x, .pick = m.ch.pick, .wts = m.ch.wts, .out = m.ch.pm, .rows = m.ch.cap };
+-                try exl3_experts.promptBatch(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, ws, routed[0..inputs.len], c.swiglu_limit);
++                if (rows == total and rows <= m.ch.cap) {
++                    try exl3_experts.prompt(e.ex, e.s, e.w.layers[li].experts, m.ch.xs,
++                        batch_x, c.hidden, batch_pick, batch_wts, batch_out, rows, c.swiglu_limit);
++                    const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++                    if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true, .monotonic))
++                        std.debug.print("rsi direct expert buffers\n", .{});
++                } else {
++                    try exl3_experts.promptBatch(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, ws, routed[0..inputs.len], c.swiglu_limit);
++                }
+             } else {
+                 for (states) |*state| try prompt.applyMoe(e, &state.ch, li);
+             }

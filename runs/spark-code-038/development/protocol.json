@@ -1,0 +1,46 @@
+{
+  "order": [
+    [
+      "035",
+      "serial",
+      "parallel"
+    ],
+    [
+      "parallel",
+      "serial",
+      "035"
+    ],
+    [
+      "serial",
+      "035",
+      "parallel"
+    ],
+    [
+      "parallel",
+      "035",
+      "serial"
+    ]
+  ],
+  "splits": [
+    "train",
+    "validation"
+  ],
+  "arms": {
+    "035": {
+      "head": "0d4aa3d34bb5e49e64dfa377be04f81623d34a492d1621dda795d24a8dc25a20",
+      "worker": "05ddc7235e27749870cb4300f52dbda8eef799e008586dd9de51fa56fd056a8c"
+    },
+    "original": {
+      "head": "11392d159da0991526add0926e95324bfd45d322523cd0d7972d95ebde17955d",
+      "worker": "a9b9652f250fa9d087d81a6b084bc39db4441e991e4031ed9346b63b5defc245"
+    },
+    "parallel": {
+      "head": "dcb659bfd76226f004d5d95f54de820d9fb7c10b8c837976f143938210cbff50",
+      "worker": "f67c288d894acfb402d897a78ece45fe10bf715b812542f2e537e3b6614fd4c8"
+    },
+    "serial": {
+      "head": "7d3c92328ba2242884b276ab477dcafe47f0602e301ff3426bf9091beb94525a",
+      "worker": "358d4706e24f8a67aed1052773d6937c6bed6c157165af55144ed81e4d1cabd1"
+    }
+  }
+}

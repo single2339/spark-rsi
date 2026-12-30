@@ -1,0 +1,48 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -734,6 +734,7 @@
+         }
+         for (0..c.layers) |li| {
+             var rows: usize = 0;
++            var gate_ready = false;
+             for (inputs, states, 0..) |input, *state, j| {
+                 const ch = &state.ch;
+                 const replay = input.seq.len -| c.window;
+@@ -749,7 +750,7 @@
+                 try prompt.attention(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);
+                 try prompt.gather(e, ch, ch.pa, ch.ga);
+                 try prompt.ffnMixes(e, ch, li);
+-                try prompt.routeMoe(e, ch, li);
++                try prompt.routeMoeCached(e, ch, li, &gate_ready);
+                 routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
+                 rows += ch.n;
+             }
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -1086,6 +1086,11 @@
+ }
+ 
+ pub fn routeMoe(e: *const Engine, ch: *Chunk, li: usize) !void {
++    var ready = false;
++    try routeMoeCached(e, ch, li, &ready);
++}
++
++pub fn routeMoeCached(e: *const Engine, ch: *Chunk, li: usize, ready: *bool) !void {
+     const lay = e.w.layers[li];
+     const c = e.c;
+     const n = ch.n;
+@@ -1099,7 +1104,13 @@
+         try tri_norm.route(e.t, ch.gl, kc, lay.gate_b, c.top_k, c.routed_scaling, shared_id, ch.pick, ch.wts, n, c.experts, sl);
+     } else {
+         try e.ops.toF32(e.s, ch.x, ch.xf, n * d);
+-        try e.ops.f16ToF32(e.s, lay.gate_w, ch.gate_f, c.experts * d);
++        if (!ready.*) {
++            try e.ops.f16ToF32(e.s, lay.gate_w, ch.gate_f, c.experts * d);
++            ready.* = true;
++        } else {
++            const Notice = struct { var seen = false; };
++            if (!Notice.seen) { std.debug.print("rsi reusing converted router weights\n", .{}); Notice.seen = true; }
++        }
+         try e.blas.xwT(ch.xf, ch.gate_f, ch.logits, n, d, c.experts);
+         try tri_norm.route(e.t, ch.logits, 0, lay.gate_b, c.top_k, c.routed_scaling, shared_id, ch.pick, ch.wts, n, c.experts, sl);
+     }

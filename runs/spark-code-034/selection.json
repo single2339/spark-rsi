@@ -1,0 +1,53 @@
+{
+  "train_only_selection": 16,
+  "data": {
+    "train": {
+      "target_ms": {
+        "1": 966.669147,
+        "16": 798.627493
+      },
+      "bit_exact_reply_variants": [
+        1,
+        16
+      ],
+      "expert_bytes": {
+        "prompt": 49446420480,
+        "future": 26595901440,
+        "common": 20553154560,
+        "union": 55489167360
+      },
+      "wrong_proposal_rejected_at": 2,
+      "negative_control_pass": true,
+      "clean_answers": 44,
+      "natural_eos": 44,
+      "training_budget_ms": 348.600695800269,
+      "observed_original_separate_expert_bytes_per_rank": 105488547840,
+      "expert_footprint_reduction": 0.4739792281133368,
+      "prior_oracle48_ms": 1109.30454075
+    },
+    "independent": {
+      "target_ms": {
+        "1": 525.2884995,
+        "16": 493.49047575
+      },
+      "bit_exact_reply_variants": [
+        1,
+        16
+      ],
+      "expert_bytes": {
+        "prompt": 43335106560,
+        "future": 16211312640,
+        "common": 12594954240,
+        "union": 46951464960
+      },
+      "wrong_proposal_rejected_at": 2,
+      "negative_control_pass": true,
+      "clean_answers": 44,
+      "natural_eos": 44
+    }
+  },
+  "fivefold_proven": false,
+  "diagnostic_only": true,
+  "eligible_for_causal_proposal_study": false,
+  "note": "Timing covers target input preparation, 40 target layers, every vocabulary prediction, final rank gather and readout, using per-batch maximum rank wall time. The causal proposal is given for free; original HTTP service goodput is not inferred."
+}

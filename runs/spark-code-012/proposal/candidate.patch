@@ -1,0 +1,49 @@
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -859,10 +859,42 @@
+     }
+ 
+     fn extendSpan(history: []const u32, draft_ids: []const u32, out: []u32) usize {
+-        _ = history;
+-        _ = draft_ids;
+-        _ = out;
+-        return 0;
++        if (draft_ids.len == 0 or history.len < 3 or out.len == 0) return 0;
++        var best_len: usize = 0;
++        var best_j: usize = 0;
++        var best_end: usize = 0;
++        var j: usize = 1;
++        while (j <= draft_ids.len) : (j += 1) {
++            var end: usize = 3;
++            while (end < history.len) : (end += 1) {
++                var n: usize = 0;
++                const max_n = @min(@as(usize, 32), @min(end, history.len + j));
++                while (n < max_n) : (n += 1) {
++                    const h_idx = end - 1 - n;
++                    const v_idx = if (n < j) j - 1 - n else history.len - 1 - (n - j);
++                    const v_val = if (n < j) draft_ids[v_idx] else history[v_idx];
++                    if (history[h_idx] != v_val) break;
++                }
++                if (n < 3) continue;
++                if (n > best_len or (n == best_len and (j > best_j or (j == best_j and end > best_end)))) {
++                    best_len = n;
++                    best_j = j;
++                    best_end = end;
++                }
++            }
++        }
++        if (best_len == 0) return 0;
++        const total = best_j + (history.len - best_end);
++        if (total <= draft_ids.len) return 0;
++        const copy_len = @min(total, out.len);
++        var i: usize = 0;
++        while (i < best_j and i < copy_len) : (i += 1) out[i] = draft_ids[i];
++        var k: usize = best_end;
++        while (i < copy_len) : (i += 1) {
++            out[i] = history[k];
++            k += 1;
++        }
++        return copy_len;
+     }
+ 
+     fn probabilitiesFn(ptr: *anyopaque, s: *lanes.Stream, out: []f64) anyerror!bool {

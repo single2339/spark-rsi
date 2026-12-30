@@ -1,0 +1,58 @@
+--- a/zig/src/core/lanes/config.zig
++++ b/zig/src/core/lanes/config.zig
+@@ -12,6 +12,7 @@
+ 
+ /// What a backend reports about its loaded model: the attributes the Python engine reads at setup.
+ pub const Model = struct {
++    solo_draft_cap: u32 = 0,
+     exact_width: u32 = 1, // the widest window that reproduces one-token steps bit for bit
+     first_copy_rows: u32 = 0, // a lone stream's first copy window (0: the exact width)
+     gpu_tokens: bool = false, // one-token rounds may run a step ahead (pipelined)
+@@ -35,6 +36,7 @@
+ };
+ 
+ pub const Config = struct {
++    solo_draft_cap: u32 = 0,
+     family_width: u32,
+     max_copy: u32,
+     first_copy: u32,
+@@ -108,6 +110,7 @@
+             .family_streams = streams,
+             .batch_rows = batch_rows,
+             .batch_streams = if (streams) (if (m.max_streams != 0) m.max_streams else 32) else 1,
++            .solo_draft_cap = m.solo_draft_cap,
+             .node_probabilities = m.draft_probabilities,
+             .draft_streams = m.draft_streams,
+             .head_trees = m.head_trees,
+--- a/zig/src/core/lanes/engine.zig
++++ b/zig/src/core/lanes/engine.zig
+@@ -470,7 +470,18 @@
+                 s.held_levels = p.depth;
+             }
+             asked = &one;
+-        } else if (requests.len == 1) requests[0].stream.held_levels = requests[0].depth;
++        } else if (requests.len == 1) {
++            if (e.alone and !requests[0].early and requests[0].lanes == null and
++                e.cfg.solo_draft_cap != 0 and requests[0].depth > e.cfg.solo_draft_cap) {
++                one[0] = requests[0];
++                one[0].depth = e.cfg.solo_draft_cap;
++                asked = &one;
++                const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++                if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))
++                    std.debug.print("rsi solo CAP{d} requested={d}\n", .{one[0].depth, requests[0].depth});
++            }
++            requests[0].stream.held_levels = asked[0].depth;
++        }
+         try e.backend.draft(asked);
+         for (asked) |r| {
+             r.stream.dropHeld(e.gpa);
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -381,6 +381,7 @@
+             .batch_rows = @intCast(self.m.eng.round_rows),
+             .max_streams = @intCast(self.m.streams),
+             .shared_costs = self.sc[0..self.m.eng.round_rows],
++            .solo_draft_cap = if (drafting and self.m.world == 2 and self.m.eng.two == null and self.m.graphs == null and self.m.cfg.hidden == 5120) 2 else 0,
+             .draft_probabilities = drafting,
+             .draft_streams = drafting,
+         };

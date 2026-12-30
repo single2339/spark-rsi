@@ -1,0 +1,68 @@
+--- a/zig/src/core/lanes/config.zig
++++ b/zig/src/core/lanes/config.zig
+@@ -12,6 +12,7 @@
+ 
+ /// What a backend reports about its loaded model: the attributes the Python engine reads at setup.
+ pub const Model = struct {
++    solo_cost_ms: []const f64 = &.{},
+     exact_width: u32 = 1, // the widest window that reproduces one-token steps bit for bit
+     first_copy_rows: u32 = 0, // a lone stream's first copy window (0: the exact width)
+     gpu_tokens: bool = false, // one-token rounds may run a step ahead (pipelined)
+@@ -35,6 +36,7 @@
+ };
+ 
+ pub const Config = struct {
++    solo_cost_ms: []const f64 = &.{},
+     family_width: u32,
+     max_copy: u32,
+     first_copy: u32,
+@@ -108,6 +110,7 @@
+             .family_streams = streams,
+             .batch_rows = batch_rows,
+             .batch_streams = if (streams) (if (m.max_streams != 0) m.max_streams else 32) else 1,
++            .solo_cost_ms = m.solo_cost_ms,
+             .node_probabilities = m.draft_probabilities,
+             .draft_streams = m.draft_streams,
+             .head_trees = m.head_trees,
+--- a/zig/src/core/lanes/windows.zig
++++ b/zig/src/core/lanes/windows.zig
+@@ -174,6 +174,29 @@
+         }
+     }
+     const counts = try alloc.allocate(a, fixed, probs, &e.cfg.shared_costs, e.rule.overheadMs(plans.len), @max(plans.len, e.cfg.batch_rows));
++    if (plans.len == 1 and plans[0].kind == .head and plans[0].parents == null and
++        e.cfg.solo_cost_ms.len > probs[0].len and probs[0].len != 0) {
++        const cost = e.cfg.solo_cost_ms;
++        const overhead = e.rule.overheadMs(1);
++        var best = 1.0 / (cost[0] + overhead);
++        var expected: f64 = 1.0;
++        var best_k: u32 = 0;
++        for (probs[0], 1..) |p, k| {
++            if (k >= e.cfg.batch_rows) break;
++            expected += p;
++            const rate = expected / (cost[k] + overhead);
++            if (rate > best) {
++                best = rate;
++                best_k = @intCast(k);
++            }
++        }
++        if (best_k != counts[0]) {
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))
++                std.debug.print("rsi solo COST_TABLE changed {d} to {d}\n", .{counts[0],best_k});
++        }
++        counts[0] = best_k;
++    }
+     for (plans, probs, counts) |*p, chances, c| {
+         if (p.kind == .head) p.stream.granted = c;
+         if (chances.len == 0 or c == chances.len) continue;
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -381,6 +381,7 @@
+             .batch_rows = @intCast(self.m.eng.round_rows),
+             .max_streams = @intCast(self.m.streams),
+             .shared_costs = self.sc[0..self.m.eng.round_rows],
++            .solo_cost_ms = if (self.m.world == 2 and self.m.graphs == null and self.m.cfg.hidden == 5120) &.{22.9910, 26.5017, 30.0124, 33.5231, 37.0337, 39.7677, 42.5017, 45.2356, 47.9696} else &.{},
+             .draft_probabilities = drafting,
+             .draft_streams = drafting,
+         };

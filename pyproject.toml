@@ -51,7 +51,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["rrsi*"]
+include = ["rrsi*", "spark_rsi*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,91 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -700,6 +700,29 @@
+         }
+         m.joinAhead();
+         m.fill_seq = &.{};
++        const Clock = struct {
++            events: []cuda.Event,
++            kinds: []usize,
++            count: usize = 0,
++            fn mark(self: *@This(), stream: cuda.Stream, kind: usize) !void {
++                self.kinds[self.count] = kind;
++                try self.events[self.count].record(stream);
++                self.count += 1;
++            }
++        };
++        const capacity = 3 + c.layers * (inputs.len * 7 + 2);
++        const clock_events = try m.gpa.alloc(cuda.Event, capacity);
++        defer m.gpa.free(clock_events);
++        var ready: usize = 0;
++        defer for (clock_events[0..ready]) |*ev| ev.deinit();
++        for (clock_events) |*ev| {
++            ev.* = try cuda.Event.init(e.d, true);
++            ready += 1;
++        }
++        const kinds = try m.gpa.alloc(usize, capacity);
++        defer m.gpa.free(kinds);
++        var clock = Clock{ .events = clock_events, .kinds = kinds };
++        try clock.mark(e.s, 0);
+         var arena = try prompt.Arena.init(e.d, 0);
+         defer arena.deinit();
+         defer m.stream.synchronize() catch {};
+@@ -732,6 +755,7 @@
+             for (input.seq, 0..) |id, j| m.ids64[j] = id;
+             try prompt.begin(e, ch, m.ids64[0..n], 0, m.host_pos);
+         }
++        try clock.mark(e.s, 1);
+         for (0..c.layers) |li| {
+             var rows: usize = 0;
+             for (inputs, states, 0..) |input, *state, j| {
+@@ -744,12 +768,19 @@
+                     eh.ahead_err = null;
+                     try prompt.engramApply(e, ch, eh, li, input.seq);
+                 }
++                try clock.mark(e.s, 2);
+                 if (m.dr != null) if (std.mem.indexOfScalar(u16, c.dspark_taps.slice(), @intCast(li))) |tap| try prompt.tap(e, ch, tap);
++                try clock.mark(e.s, 3);
+                 try prompt.attnMixes(e, ch, li);
++                try clock.mark(e.s, 4);
+                 try prompt.attention(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);
++                try clock.mark(e.s, 5);
+                 try prompt.gather(e, ch, ch.pa, ch.ga);
++                try clock.mark(e.s, 6);
+                 try prompt.ffnMixes(e, ch, li);
++                try clock.mark(e.s, 7);
+                 try prompt.routeMoe(e, ch, li);
++                try clock.mark(e.s, 8);
+                 routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
+                 rows += ch.n;
+             }
+@@ -759,6 +790,7 @@
+             } else {
+                 for (states) |*state| try prompt.applyMoe(e, &state.ch, li);
+             }
++            try clock.mark(e.s, 9);
+             {
+                 try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
+                 errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
+@@ -768,6 +800,7 @@
+                 }
+             }
+             try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
++            try clock.mark(e.s, 10);
+             for (states) |*state| prompt.endLayer(&state.ch);
+         }
+         for (inputs, states, 0..) |input, *state, i| {
+@@ -783,7 +816,14 @@
+                 @memcpy(out[i * host.len ..][0..host.len], host);
+             }
+         }
++        try clock.mark(e.s, 11);
+         try m.stream.synchronize();
++        var sums: [12]f64 = @splat(0);
++        for (1..clock.count) |k| sums[clock.kinds[k]] += try cuda.Event.elapsedMs(clock.events[k-1], clock.events[k]);
++        const elapsed = try cuda.Event.elapsedMs(clock.events[0], clock.events[clock.count-1]);
++        std.debug.print("{{\"prefill_clock_rows\":{d},\"inputs\":{d},\"events\":{d},\"total_ms\":{d:.5},\"exclusive_ms\":[", .{total,inputs.len,clock.count,elapsed});
++        for (sums[1..],0..) |ms,k| std.debug.print("{s}{d:.5}", .{if(k==0) "" else ",",ms});
++        std.debug.print("]}}\n", .{});
+         std.debug.print("{{\"group_prefill\":{d},\"input_rows\":{d}}}\n", .{ inputs.len, total });
+     }
+ 

@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "gate_up",
+  "file": "zig/src/families/dsv41/exl3_experts.zig",
+  "source_sha256": "b11861a34df9c4dcb02cf1a868d51b989795c187a346b678960b0084120e09f5",
+  "hypothesis": "Selecting the KB=2 grouped_mma_kernel variant (smaller static shared memory) for each range increases resident blocks and reduces gate_up time; keep KB=4 as fallback when KB=2 is absent for a range."
+}

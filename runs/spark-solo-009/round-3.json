@@ -1,0 +1,5 @@
+{
+  "candidate": "TILEPAIR",
+  "rationale": "Adjacent K-split scheduling may cut gate latency below 9.7ms, raising throughput toward 120.",
+  "failure_condition": "Greedy token IDs diverge or gate_ms rises above 9.7ms."
+}

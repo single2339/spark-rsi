@@ -1,0 +1,8 @@
+{
+  "head": [
+    "rsi solo REGLOAD rows=3"
+  ],
+  "worker": [
+    "rsi solo REGLOAD rows=3"
+  ]
+}

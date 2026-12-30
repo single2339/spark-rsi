@@ -1,0 +1,74 @@
+{
+  "reference": "parent",
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "split": "test",
+  "repeats": 5,
+  "tasks": [
+    {
+      "id": "t18-sequence",
+      "prompt": "List the integers from 354 through 398 inclusive that have the same parity as 354, in ascending order. Return only comma-separated numbers.",
+      "expected": [
+        354,
+        356,
+        358,
+        360,
+        362,
+        364,
+        366,
+        368,
+        370,
+        372,
+        374,
+        376,
+        378,
+        380,
+        382,
+        384,
+        386,
+        388,
+        390,
+        392,
+        394,
+        396,
+        398
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t18-text",
+      "prompt": "Copy the following sentence exactly. Return only the sentence. The technician stopped the motor after the final reading and saved the measurements in the laboratory notebook.",
+      "expected": "The technician stopped the motor after the final reading and saved the measurements in the laboratory notebook.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t18-sort",
+      "prompt": "The four recorded samples were 638, 421, 937, 714. List the values in increasing order, separated by commas only.",
+      "expected": [
+        421,
+        638,
+        714,
+        937
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t18-long",
+      "prompt": "Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. Every technician inspected the inlet valve before each pressure measurement. The primary gauge was AQ-735. Its spare was CP-290. Return only the code of the primary gauge.",
+      "expected": "AQ-735",
+      "check": "exact",
+      "max_tokens": 192
+    }
+  ]
+}

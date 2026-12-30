@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "experts",
+  "file": "zig/src/families/dsv41/exl3_experts.zig",
+  "source_sha256": "b11861a34df9c4dcb02cf1a868d51b989795c187a346b678960b0084120e09f5",
+  "hypothesis": "The post-prompt FP32 output scatter in promptBatch is redundant when a caller can consume the packed workspace slice directly; skipping the D2D copy when the destination already equals the packed source address removes one copy per group without changing kernels, launch configs, or math order."
+}

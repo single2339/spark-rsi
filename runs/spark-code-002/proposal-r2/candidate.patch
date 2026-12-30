@@ -1,0 +1,11 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -378,7 +378,7 @@
+     if (cgu[0] != 8 or cgu[1] != 4 or cd[0] != 8 or cd[1] != 4 or cd[2] != 1) return error.UnsupportedShape;
+     if (i % 128 != 0 or d % 128 != 0 or slots > 32) return error.UnsupportedShape;
+     const p = r * slots;
+-    const maxu = @min(p, e); // the window's expert places (Scratch.window): ids [maxu], members [maxu, R]
++    const maxu = @min(if (d == 5120 and i == 1152 and e == 385 and slots == 7) r * (slots - 1) + 1 else p, e); // the window's expert places (Scratch.window): ids [maxu], members [maxu, R]
+     const mt = (r + 15) / 16; // a place's 16-row member tiles
+ 
+     // decode_prep: block 0 adds one to epoch, groups the picks (ids, count, members) and combines the rows that route

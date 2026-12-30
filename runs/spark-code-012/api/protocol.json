@@ -1,0 +1,294 @@
+{
+  "config": {
+    "hosts": [
+      "nash@spark-8a95.local",
+      "nash@spark-a0d6.local"
+    ],
+    "endpoint": "http://192.168.0.35:18891",
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "engine": "tensorfold-native 1.0.2, existing TP=2 service",
+    "timeout_s": 60,
+    "engine_start_timeout_s": 600,
+    "min_available_gib": 3.5,
+    "minimum_gain": 0.0,
+    "slo": {
+      "ttft_s": 15,
+      "e2e_s": 30
+    },
+    "baseline_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    },
+    "engine_client_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    }
+  },
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "candidate_profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "tasks": {
+    "smoke": [
+      {
+        "id": "engine-smoke-01",
+        "prompt": "Reply with exactly ENGINE_READY and nothing else.",
+        "max_tokens": 16,
+        "check": "exact",
+        "expected": "ENGINE_READY"
+      }
+    ],
+    "train": [
+      {
+        "id": "engine-train-sequence",
+        "prompt": "Output only the integers from 201 through 224 inclusive in increasing order, separated by commas. No explanation.",
+        "max_tokens": 192,
+        "check": "numbers",
+        "expected": [
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224
+        ]
+      },
+      {
+        "id": "engine-train-copy",
+        "prompt": "Copy the following words exactly as one space-separated line. Do not add punctuation or explanation.\namber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc",
+        "max_tokens": 192,
+        "check": "exact",
+        "expected": "amber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc"
+      },
+      {
+        "id": "engine-train-squares",
+        "prompt": "Return only a JSON array containing the squares of integers 1 through 12 in increasing input order. No markdown.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          1,
+          4,
+          9,
+          16,
+          25,
+          36,
+          49,
+          64,
+          81,
+          100,
+          121,
+          144
+        ]
+      },
+      {
+        "id": "engine-train-extract",
+        "prompt": "Experiment note 1: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 2: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 3: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 4: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 5: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 6: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 7: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 8: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 9: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 10: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 11: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 12: keep model weights fixed and compare engine execution with a fixed request workload.\nThe measurements are: device A=17, B=23, C=19, D=31, E=29, F=37, G=41, H=43, I=47, J=53, K=59, L=61. Return only a JSON array of these measurement values in device order A through L. No explanation.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          17,
+          23,
+          19,
+          31,
+          29,
+          37,
+          41,
+          43,
+          47,
+          53,
+          59,
+          61
+        ]
+      }
+    ],
+    "validation": [
+      {
+        "id": "v12-trials",
+        "prompt": "List the integers from 281 through 300 inclusive, in ascending order. Output only comma-separated numbers.",
+        "expected": [
+          281,
+          282,
+          283,
+          284,
+          285,
+          286,
+          287,
+          288,
+          289,
+          290,
+          291,
+          292,
+          293,
+          294,
+          295,
+          296,
+          297,
+          298,
+          299,
+          300
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "v12-transcript",
+        "prompt": "Return the following entry exactly as written, without the leading label. Entry: The second valve remained closed while the technician recorded the pressure at the inlet and the temperature at the outlet.",
+        "expected": "The second valve remained closed while the technician recorded the pressure at the inlet and the temperature at the outlet.",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "v12-rank",
+        "prompt": "The optical readings in arrival order were 865, 642, and 782. Output only these readings in descending order.",
+        "expected": [
+          865,
+          782,
+          642
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "v12-probe",
+        "prompt": "The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The afternoon survey repeated the same checks at each station. The three final probe readings were 752, 648 and 837. Report these readings in collection order. Output only comma-separated numbers.",
+        "expected": [
+          752,
+          648,
+          837
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ],
+    "test": [
+      {
+        "id": "t12-seq",
+        "prompt": "Write the even integers from 514 to 550 inclusive in increasing order. Respond only with the numbers, separated by commas.",
+        "expected": [
+          514,
+          516,
+          518,
+          520,
+          522,
+          524,
+          526,
+          528,
+          530,
+          532,
+          534,
+          536,
+          538,
+          540,
+          542,
+          544,
+          546,
+          548,
+          550
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "t12-quotes",
+        "prompt": "Transcribe the sentence inside quotation marks exactly. Output the sentence alone without quotation marks. \"After the third measurement, the operator removed the copper plate, cleaned the contact surface, and repeated the calibration at room temperature.\"",
+        "expected": "After the third measurement, the operator removed the copper plate, cleaned the contact surface, and repeated the calibration at room temperature.",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "t12-label",
+        "prompt": "The first run used reagent HL-92, the second used ZT-36 and the third used NE-48. Return only the label of the second reagent.",
+        "expected": "ZT-36",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "t12-sorted",
+        "prompt": "For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. For each sensor, the recording team inspected the calibration marks. Final sensor readings were 715, 579, 822 and 654. Return all four in ascending order. Output only numbers separated by commas.",
+        "expected": [
+          579,
+          654,
+          715,
+          822
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ],
+    "regression": [
+      {
+        "id": "q12-label",
+        "prompt": "Label JM-834 refers to the blank vial. Label CB-405 refers to the control vial. Return only the control label.",
+        "expected": "CB-405",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "q12-order",
+        "prompt": "Sort the detector readings 538, 709 and 471 in ascending order. Return only the three comma-separated numbers.",
+        "expected": [
+          471,
+          538,
+          709
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "q12-copy",
+        "prompt": "Copy the status line between the quotation marks verbatim, without quotation marks or an introduction: \"The sample was weighed twice before the evening shift began.\"",
+        "expected": "The sample was weighed twice before the evening shift began.",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "q12-even",
+        "prompt": "List the even integers from 380 through 408 inclusive, in ascending order. Output only numbers separated by commas.",
+        "expected": [
+          380,
+          382,
+          384,
+          386,
+          388,
+          390,
+          392,
+          394,
+          396,
+          398,
+          400,
+          402,
+          404,
+          406,
+          408
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ]
+  },
+  "repeats": 5
+}

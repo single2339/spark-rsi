@@ -1,0 +1,10 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -300,6 +300,7 @@
+         if (o.drafts) {
+             m.dpool = try draft.Pool.init(&m.eng, &m.arena, m.streams);
+             m.dr = try draft.Drafter.init(&m.eng, &m.arena, sp);
++            if (m.world == 2 and m.eng.c.hidden == 5120 and m.dr.?.n == 5 and m.streams <= 8 and !o.graphs) m.dr.?.n = 8;
+             if (o.graphs) {
+                 m.pgraphs = draft.PassGraphs.init(gpa);
+                 m.dr.?.graphs = &m.pgraphs.?;

@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "_rowmm_parts",
+  "file": "zig/src/families/dsv41/tri_norm.zig",
+  "source_sha256": "2292637a2c84e5762d664998a0c6bf5045ae6a8e4df5a9a2c6ad385458382f74",
+  "hypothesis": "For 17-24 verification rows at K=5120, splitting the gate projection into two independent row blocks (16 rows + remainder) via recursive rowmmGate calls reduces per-launch GPU work granularity and improves occupancy without changing per-row chunk sums, strides, or the returned kc."
+}

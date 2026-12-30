@@ -1,0 +1,31 @@
+{
+  "status": "restored",
+  "recommended": "parent",
+  "train": {
+    "accept": false,
+    "reason": "gain within noise/floor",
+    "relative_gains": [
+      0.047671778974702095,
+      -0.027860805944099565,
+      0.036216835793598356,
+      0.06693927154441259
+    ],
+    "mean_gain": 0.03074177009215337,
+    "heuristic_lower_gain": -0.010331832844807792,
+    "minimum_gain": 0.0,
+    "speculative_totals_by_request": {
+      "baseline": {
+        "rounds": 144,
+        "drafted": 520,
+        "accepted": 476,
+        "completion_tokens": 624
+      },
+      "candidate": {
+        "rounds": 140,
+        "drafted": 525,
+        "accepted": 480,
+        "completion_tokens": 624
+      }
+    }
+  }
+}

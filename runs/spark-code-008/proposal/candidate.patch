@@ -1,0 +1,44 @@
+--- a/zig/src/core/lane_host.zig
++++ b/zig/src/core/lane_host.zig
+@@ -335,7 +335,40 @@
+             rows += r.prompt.len;
+         }
+         h.unlock();
+-        if (count < 2 or rows < 64) return h.admitNext(null);
++        if (count < 2 or rows < 64) {
++            if (h.admitted.items.len == 0 and count >= 1 and count <= 3 and
++                h.info_.lanes > 1 and h.cancels.items.len == 0 and !h.closing)
++            {
++                std.Io.sleep(h.io, .fromMilliseconds(4), .awake) catch {};
++                h.lock();
++                var count2: usize = 0;
++                var rows2: usize = 0;
++                for (h.queued.items) |job| {
++                    const r = job.request;
++                    if (count2 == 4 or count2 + h.admitted.items.len >= h.info_.lanes or
++                        r.images.len != 0 or r.prompt.len == 0 or r.prompt.len > 512 - rows2) break;
++                    count2 += 1;
++                    rows2 += r.prompt.len;
++                }
++                const skip = h.queued.items.len == 0 or h.closing or h.cancels.items.len != 0;
++                h.unlock();
++                if (!skip and count2 >= 2 and rows2 >= 64) {
++                    h.lock();
++                    var count3: usize = 0;
++                    var rows3: usize = 0;
++                    for (h.queued.items) |job| {
++                        const r = job.request;
++                        if (count3 == 4 or count3 + h.admitted.items.len >= h.info_.lanes or
++                            r.images.len != 0 or r.prompt.len == 0 or r.prompt.len > 512 - rows3) break;
++                        count3 += 1;
++                        rows3 += r.prompt.len;
++                    }
++                    h.unlock();
++                    if (count3 >= 2 and rows3 >= 64) return h.admitNext(null);
++                }
++            }
++            return h.admitNext(null);
++        }
+         var jobs: [4]*Job = undefined;
+         var streams: [4]*lanes.Stream = undefined;
+         var used: usize = 0;

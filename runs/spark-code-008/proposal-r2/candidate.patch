@@ -1,0 +1,24 @@
+--- a/zig/src/core/lane_host.zig
++++ b/zig/src/core/lane_host.zig
+@@ -323,8 +323,20 @@
+     /// Prefills the next queued request into a free lane; false when none waits or no lane is free.
+     fn admitOne(h: *LaneHost) bool {
+         const batch = h.core.backend.vtable.prefill_group orelse return h.admitNext(null);
+-        // Only take short requests already waiting in FIFO order. No batching delay.
++        // Coalesce a small burst of short text jobs before admitting, when idle.
+         h.lock();
++        const should_wait = !h.closing and h.cancels.items.len == 0 and
++            h.admitted.items.len == 0 and h.info_.lanes >= 2 and
++            h.queued.items.len >= 1 and h.queued.items.len < 4 and
++            h.queued.items[0].request.images.len == 0 and
++            h.queued.items[0].request.prompt.len >= 1 and
++            h.queued.items[0].request.prompt.len <= 512;
++        if (should_wait) {
++            h.unlock();
++            std.Io.sleep(h.io, .fromMilliseconds(4), .awake) catch {};
++            h.takeCancels();
++            h.lock();
++        }
+         var count: usize = 0;
+         var rows: usize = 0;
+         for (h.queued.items) |job| {

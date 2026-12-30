@@ -1,0 +1,62 @@
+--- a/zig/kernels/cuda/experts_prefill.cu
++++ b/zig/kernels/cuda/experts_prefill.cu
+@@ -382,13 +382,13 @@
+     cp_async_wait<0>();
+ }
+ 
+-template<int G, int S> __device__ __forceinline__ void gate(const half* X0, const half* X1, const int64_t* TP0, const int64_t* TP1,
++template<int G, int S, bool Compact=false> __device__ __forceinline__ void gate(const half* X0, const half* X1, const int64_t* TP0, const int64_t* TP1,
+  const int* K2_0, const int* K2_1, const int* uids, const int* ucount, const int* members,
+  float* Z, int K, int N, int P, int SK, int WK, int maxm, int slots, int nexp, const int* work) {
+     const int pair = blockIdx.z % nexp;
+     const int u = work[pair*2];
+     if (u >= ucount[0]) return;
+-    const int mb = work[pair*2+1] * (4/G) + blockIdx.x;
++    const int mb = work[pair*2+1] * ((Compact ? 2 : 4)/G) + blockIdx.x;
+     const int mat = blockIdx.z / nexp;
+     extern __shared__ __align__(16) unsigned char m2_smem[];
+     __shared__ int rows_sh[(16 * G)];
+@@ -468,8 +468,9 @@
+     }
+ }
+ 
+-extern "C" __global__ __launch_bounds__(128) void tf_dsv41_gate16(const half* X0, const half* X1, const int64_t* TP0, const int64_t* TP1,
++
++extern "C" __global__ __launch_bounds__(128) void tf_dsv41_gateDirect(const half* X0, const half* X1, const int64_t* TP0, const int64_t* TP1,
+  const int* K2_0, const int* K2_1, const int* uids, const int* ucount, const int* members,
+- float* Z, int K, int N, int P, int SK, int WK, int maxm, int slots, int nexp, const int* work) {gate<1,3>(X0,X1,TP0,TP1,K2_0,K2_1,uids,ucount,members,Z,K,N,P,SK,WK,maxm,slots,nexp,work);}
++ float* Z, int K, int N, int P, int SK, int WK, int maxm, int slots, int nexp, const int* work) { gate<1,3,true>(X0,X1,TP0,TP1,K2_0,K2_1,uids,ucount,members,Z,K,N,P,SK,WK,maxm,slots,nexp,work); }
+ } // namespace tf_dsv41_short_gate
+ #endif
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -117,7 +117,7 @@
+         }
+         if (codebook == 2 and cuda.kernels.experts_prefill.len != 0 and (d.capability(0) catch 0) == 121) {
+             var module = cuda.Module.load(d, cuda.kernels.experts_prefill) catch return k;
+-            k.short_gate = module.function("tf_dsv41_gate16") catch {
++            k.short_gate = module.function("tf_dsv41_gateDirect") catch {
+                 module.unload();
+                 return k;
+             };
+@@ -297,13 +297,14 @@
+     // gate and up: grid (1, N / 64, pairs x 2 matrices), the K splits summed in the program (FOLD)
+     a = .{};
+     for ([_]u64{ sc.xg, sc.xu, ex.gate_ptr, ex.up_ptr, ex.gate_k2, ex.up_k2, sc.ids, sc.count, sc.members, sc.z }) |v| a.add(v);
+-    for ([_]usize{ d, i, p, cgu[2], cgu[1], maxm, slots, n_gu }) |v| i32a(&a, v);
+-    a.add(sc.work_gu);
+-    if (k.short_gate != null and d == 5120 and i == 1152 and slots == 7 and e == 385 and
+-        r <= 512 and cgu[1] == 4 and cgu[2] == 4) {
+-        if (!short_gate_seen.swap(true, .monotonic)) std.debug.print("dsv41 short gate tile=16 rows={d}\n", .{r});
++    const compact_gate = k.short_gate != null and d == 5120 and i == 1152 and slots == 7 and e == 385 and
++        r <= 512 and cgu[1] == 4 and cgu[2] == 4;
++    for ([_]usize{ d, i, p, cgu[2], cgu[1], maxm, slots, if (compact_gate) n_d else n_gu }) |v| i32a(&a, v);
++    a.add(if (compact_gate) sc.work_d else sc.work_gu);
++    if (compact_gate) {
++        if (!short_gate_seen.swap(true, .monotonic)) std.debug.print("dsv41 compact gate variant=3 rows={d}\n", .{r});
+         try cuda.launch.launch(k.short_gate.?, .{
+-            .grid = .{ .x = 4, .y = @intCast(i / 128), .z = @intCast(n_gu * 2) },
++            .grid = .{ .x = 2, .y = @intCast(i / 128), .z = @intCast(n_d * 2) },
+             .block = .{ .x = 128 }, .shared = 3 * (16 * 72 * 2 + 4 * 8 * 64 * 4),
+         }, s, &a);
+     } else if (n_gu > 0) try launch(mma, s, .{ 1, i / mma_cols, n_gu * 2 }, 256, &a);

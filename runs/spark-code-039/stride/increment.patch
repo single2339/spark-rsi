@@ -1,0 +1,167 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -220,7 +220,7 @@
+     off = 0;
+     for (groups) |g| {
+         const src = ws.out + off * ob;
+-        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
++        if (g.out != src) try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
+         off += g.rows;
+     }
+ }
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -705,6 +705,7 @@
+         defer m.stream.synchronize() catch {};
+         const states = try m.gpa.alloc(Group, inputs.len);
+         defer m.gpa.free(states);
++        const flat = grouped_head and e.world == 2 and total <= m.ch.cap;
+         var routed: [max_streams]exl3_experts.RoutedRows = undefined;
+         for (inputs, states) |input, *state| {
+             const n = input.seq.len;
+@@ -724,8 +725,8 @@
+             ch.x = try arena.take(n * c.hidden * 2);
+             ch.pick = try arena.take(n * e.slots() * 4);
+             ch.wts = try arena.take(n * e.slots() * 4);
+-            ch.pm = try arena.take(n * c.hidden * 4);
+-            ch.gm = try arena.take(n * e.world * c.hidden * 4);
++            if (!flat) ch.pm = try arena.take(n * c.hidden * 4);
++            if (!flat) ch.gm = try arena.take(n * e.world * c.hidden * 4);
+             ch.cidx = try arena.take(n * c.index_topk * 8);
+             if (ch.pool != 0) ch.pool = try arena.take(n * ch.pool_ms);
+             ch.taps = try arena.take(n * c.hidden * 2 * @max(1, c.dspark_taps.slice().len));
+@@ -750,6 +751,7 @@
+                 try prompt.gather(e, ch, ch.pa, ch.ga);
+                 try prompt.ffnMixes(e, ch, li);
+                 try prompt.routeMoe(e, ch, li);
++                if (flat) ch.pm = m.ch.pm + rows * c.hidden * @sizeOf(f32);
+                 routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
+                 rows += ch.n;
+             }
+@@ -759,17 +761,31 @@
+             } else {
+                 for (states) |*state| try prompt.applyMoe(e, &state.ch, li);
+             }
+-            {
+-                try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
+-                errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
++            if (flat) {
++                // The rank stride is the live layer row count, including any replay cut.
++                try e.comm.allGather(m.ch.pm, m.ch.gm, rows * c.hidden, .f32, e.s);
++                var offset: usize = 0;
+                 for (states) |*state| {
+                     const ch = &state.ch;
+-                    try prompt.gather(e, ch, ch.pm, ch.gm);
++                    const start = m.ch.gm + offset * c.hidden * @sizeOf(f32);
++                    ch.gm = start;
++                    ch.gm_rank_rows = rows;
++                    offset += ch.n;
+                 }
+-            }
+-            try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
++            } else {
++                {
++                    try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
++                    errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
++                    for (states) |*state| {
++                        const ch = &state.ch;
++                        try prompt.gather(e, ch, ch.pm, ch.gm);
++                    }
++                }
++                try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
++            }
+             for (states) |*state| prompt.endLayer(&state.ch);
+         }
++        if (flat) std.debug.print("{{\"rsi_flat\":\"stride\",\"group\":{d},\"layers\":{d}}}\n",.{inputs.len,c.layers});
+         const head_x = if (grouped_head) try arena.take(inputs.len * c.hidden * 2) else 0;
+         for (inputs, states, 0..) |input, *state, i| {
+             const ch = &state.ch;
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -258,6 +258,7 @@
+     pick: u64, // int32 [cap, slots]
+     wts: u64, // fp32 [cap, slots]
+     pm: u64, // fp32 [cap, D]: the MoE partial
++    gm_rank_rows: ?usize,
+     gm: u64, // fp32 [world, cap, D]: its gather (the pending post)
+     xs: exl3_experts.Scratch,
+     // Model._moe_scratch's decode scratch: windows under 64 rows (a prompt's small chunk, every decode round), one for
+@@ -342,6 +343,7 @@
+         ch.pick_vl = try a.take(cap * sl * 4);
+         ch.wts_vl = try a.take(cap * sl * 4);
+         ch.pm = try a.take(cap * d * 4);
++        ch.gm_rank_rows = null;
+         ch.gm = try a.take(e.world * cap * d * 4);
+         // compressed layers: the smallest ratio sets the most compressed entries a row can see
+         var min_ratio: usize = 0;
+@@ -712,7 +714,7 @@
+     const lay = e.w.layers[li];
+     const c = e.c;
+     if (ch.pending) {
+-        const src = try tri_hc.hcPrePf(e.t, ch.h, lay.hc_attn[0], lay.hc_attn[1], lay.hc_attn[2], ch.pre, lay.attn_norm, c.eps, c.hc_eps, c.hc_iters, ch.x, ch.pre_a, ch.post, ch.comb, ch.part, .{ .gathered = ch.gm, .world = e.world, .h_out = ch.h_alt }, ch.n, c.hidden);
++        const src = try tri_hc.hcPrePf(e.t, ch.h, lay.hc_attn[0], lay.hc_attn[1], lay.hc_attn[2], ch.pre, lay.attn_norm, c.eps, c.hc_eps, c.hc_iters, ch.x, ch.pre_a, ch.post, ch.comb, ch.part, .{ .gathered = ch.gm, .rank_rows = ch.gm_rank_rows, .world = e.world, .h_out = ch.h_alt }, ch.n, c.hidden);
+         swapStreams(ch, src);
+         ch.pending = false;
+     } else {
+@@ -1261,7 +1263,7 @@
+     const c = e.c;
+     const n = ch.n;
+     if (ch.pending) {
+-        try tri_basic.hcPost(e.t, ch.gm, ch.h, ch.post, ch.comb, ch.h, e.world, n, c.hidden);
++        try tri_basic.hcPostStrided(e.t, ch.gm, ch.h, ch.post, ch.comb, ch.h, e.world, n, c.hidden, ch.gm_rank_rows orelse n);
+         ch.pending = false;
+     }
+     const li32: u16 = @intCast(li);
+@@ -1412,7 +1414,7 @@
+ pub fn tap(e: *const Engine, ch: *Chunk, j: usize) !void {
+     const c = e.c;
+     if (ch.pending) {
+-        try tri_basic.hcPost(e.t, ch.gm, ch.h, ch.post, ch.comb, ch.h, e.world, ch.n, c.hidden);
++        try tri_basic.hcPostStrided(e.t, ch.gm, ch.h, ch.post, ch.comb, ch.h, e.world, ch.n, c.hidden, ch.gm_rank_rows orelse ch.n);
+         ch.pending = false;
+     }
+     try e.exact.hcMean4(e.s, ch.h, ch.taps + j * ch.cap * c.hidden * 2, c.hidden, ch.n, c.hidden);
+@@ -1428,7 +1430,7 @@
+     const c = e.c;
+     const n = ch.n;
+     if (ch.pending) {
+-        try tri_basic.hcPost(e.t, ch.gm, ch.h, ch.post, ch.comb, ch.h, e.world, n, c.hidden);
++        try tri_basic.hcPostStrided(e.t, ch.gm, ch.h, ch.post, ch.comb, ch.h, e.world, n, c.hidden, ch.gm_rank_rows orelse n);
+         ch.pending = false;
+     }
+     const last_h = ch.h + (n - 1) * c.hc * c.hidden * 2;
+--- a/zig/src/families/dsv41/tri_basic.zig
++++ b/zig/src/families/dsv41/tri_basic.zig
+@@ -27,7 +27,11 @@
+ 
+ /// hc_post: gathered [world, R, D] fp32 partials, h [R, 4, D] bf16 -> out [R, 4, D] (may alias h).
+ pub fn hcPost(t: Tri, gathered: u64, h: u64, post: u64, comb: u64, out: u64, world: usize, rows: usize, d: usize) !void {
+-    try t.run("_hc_post", .{ u(rows), u(d / 1024), 1 }, &.{ p("G", "*fp32", gathered), aot.int("RS", @intCast(rows * d)), p("X", "*bf16", h), p("XOUT", "*bf16", out), p("POST", "*fp32", post), p("COMB", "*fp32", comb) }, &.{ ci("D", d), ci("WORLD", world), ci("BLOCK", 1024), t.pdlConst() });
++    return hcPostStrided(t,gathered,h,post,comb,out,world,rows,d,rows);
++}
++
++pub fn hcPostStrided(t: Tri, gathered: u64, h: u64, post: u64, comb: u64, out: u64, world: usize, rows: usize, d: usize, rank_rows: usize) !void {
++    try t.run("_hc_post", .{ u(rows), u(d / 1024), 1 }, &.{ p("G", "*fp32", gathered), aot.int("RS", @intCast(rank_rows * d)), p("X", "*bf16", h), p("XOUT", "*bf16", out), p("POST", "*fp32", post), p("COMB", "*fp32", comb) }, &.{ ci("D", d), ci("WORLD", world), ci("BLOCK", 1024), t.pdlConst() });
+ }
+ 
+ /// rmsnorm: x [R, D] (row stride xs) bf16 -> out [R, D] (row stride os) bf16.
+--- a/zig/src/families/dsv41/tri_hc.zig
++++ b/zig/src/families/dsv41/tri_hc.zig
+@@ -48,7 +48,7 @@
+ }
+ 
+ /// The previous sublayer's post to fuse in (Python's gathered, h_out): partials [world, R, D] fp32, into h_out (not h).
+-pub const Posted = struct { gathered: u64, world: usize, h_out: u64 };
++pub const Posted = struct { gathered: u64, world: usize, h_out: u64, rank_rows: ?usize = null };
+ 
+ /// hc_pre2's `sink` (only if hcDeferOn(d)): a side stream and the event forking it; the caller joins it (rounds.py).
+ pub const Sink = struct { s: cuda.Stream, fork: cuda.Event };
+@@ -152,7 +152,7 @@
+     if (posted) |ps| {
+         std.debug.assert(ps.h_out != h);
+         try runRows(t, "_hc_mix_pf", grid, &.{
+-            p("X", "*bf16", h),       p("XO", "*bf16", ps.h_out), p("G", "*fp32", ps.gathered), aot.int("RS", @intCast(rows * d)),
++            p("X", "*bf16", h),       p("XO", "*bf16", ps.h_out), p("G", "*fp32", ps.gathered), aot.int("RS", @intCast((ps.rank_rows orelse rows) * d)),
+             p("POST", "*fp32", post), p("COMB", "*fp32", comb),   p("FN", "*fp32", fn_w),       p("PART", "*fp32", part),
+         }, &(consts ++ [_]aot.Const{ ci("WORLD", ps.world), ci("POSTED", 1) }), rows);
+         return ps.h_out;

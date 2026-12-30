@@ -1,0 +1,58 @@
+{
+  "version": "029",
+  "eligible": false,
+  "audit_only": true,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r29-flux",
+      "prompt": "Measured fluxes were 41 for moss, 22 for cumin, 31 for flax and 19 for clove. Return only a JSON array naming the two lowest-flux samples, lower first.",
+      "expected": [
+        "clove",
+        "cumin"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r29-drift",
+      "prompt": "Lab notes: The bath was filled in the morning. The baseline drifted when the lid opened. The sample remained clear. Copy exactly the sentence that identifies the cause of baseline drift. Include punctuation.",
+      "expected": "The baseline drifted when the lid opened.",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r29-pair",
+      "prompt": "Culture W grew in broth at 15 C, X in gel at 15 C, Y in gel at 22 C. Which pair isolates temperature at fixed medium? Return only their labels in alphabetical order as a JSON array.",
+      "expected": [
+        "X",
+        "Y"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r29-delta",
+      "prompt": "Initial counts on plates A through D were 13, 22, 9 and 30. Final counts were 17, 29, 12 and 35. Return only a JSON array of increases, in plate order.",
+      "expected": [
+        4,
+        7,
+        3,
+        5
+      ],
+      "check": "json",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

@@ -1,0 +1,13 @@
+{
+  "accept": false,
+  "reason": "gain within noise/floor",
+  "relative_gains": [
+    0.004647089288063233,
+    0.014260583350665046,
+    0.006277629253369499,
+    -0.019195818718255042
+  ],
+  "mean_gain": 0.001497370793460684,
+  "heuristic_lower_gain": -0.012923439221779236,
+  "minimum_gain": 0.0
+}

@@ -1,0 +1,38 @@
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -358,6 +358,7 @@
+             .keep = keepFn,
+             .draft = draftFn,
+             .probabilities = probabilitiesFn,
++            .tree = stopBoundedDraft,
+             .release = releaseFn,
+         } };
+     }
+@@ -836,6 +837,27 @@
+             }
+             l.nheld = k;
+         }
++    }
++
++    fn stopBoundedDraft(ptr: *anyopaque, s: *lanes.Stream, _: std.mem.Allocator) anyerror!?lanes.stream.Held {
++        const self = of(ptr);
++        const l = self.streams.getPtr(s) orelse return error.UnknownStream;
++        if (s.gate != null) return null;
++        if (s.force.items.len != 0) return null;
++        if (s.sampling) |samp| {
++            if (samp.temperature != 0) return null;
++        }
++        const held = l.held[0..l.nheld];
++        var cut: ?u32 = null;
++        for (held, 0..) |tok, i| {
++            if (s.isEos(tok)) {
++                cut = @intCast(i + 1);
++                break;
++            }
++        }
++        const c = cut orelse return null;
++        if (c >= l.nheld) return null;
++        return lanes.stream.Held{ .count = c };
+     }
+ 
+     /// The chance that each held draft lands with every earlier one, as the round loop's allocation reads it: the

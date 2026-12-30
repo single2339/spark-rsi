@@ -1,0 +1,96 @@
+{
+  "selected": "HINT4MISS",
+  "rule": "maximize the smaller of the two relative development changes",
+  "history": {
+    "solo-006": {
+      "tps": 58.199326193720616,
+      "e2e": 55.16591356998151,
+      "ttft": 0.14276400689171473,
+      "tokens": 2482,
+      "rounds": 1276,
+      "accepted": 1204,
+      "drafted": 2328,
+      "first": {
+        "issued": 631,
+        "hits": 378,
+        "rate": 0.5990491283676703,
+        "proposed": 638,
+        "all_rate": 0.5971786833855799,
+        "coverage": 0.9890282131661442
+      },
+      "quality": true
+    },
+    "HINT2": {
+      "tps": 57.75182634107918,
+      "e2e": 54.67767455601247,
+      "ttft": 0.14647414105840856,
+      "tokens": 2482,
+      "rounds": 1274,
+      "accepted": 1206,
+      "drafted": 2330,
+      "first": {
+        "issued": 630,
+        "hits": 380,
+        "rate": 0.6031746031746031,
+        "proposed": 637,
+        "all_rate": 0.6012558869701727,
+        "coverage": 0.989010989010989
+      },
+      "quality": true
+    },
+    "TAP": {
+      "tps": 57.02418926674769,
+      "e2e": 53.9445885511771,
+      "ttft": 0.1464541805520033,
+      "tokens": 2482,
+      "rounds": 1296,
+      "accepted": 1186,
+      "drafted": 2360,
+      "first": {
+        "issued": 642,
+        "hits": 371,
+        "rate": 0.5778816199376947,
+        "proposed": 648,
+        "all_rate": 0.5756172839506173,
+        "coverage": 0.9907407407407407
+      },
+      "quality": true
+    },
+    "HINT4MISS": {
+      "tps": 57.80076346587611,
+      "e2e": 54.70517740456898,
+      "ttft": 0.14662565522141652,
+      "tokens": 2482,
+      "rounds": 1272,
+      "accepted": 1208,
+      "drafted": 2328,
+      "first": {
+        "issued": 629,
+        "hits": 379,
+        "rate": 0.6025437201907791,
+        "proposed": 636,
+        "all_rate": 0.60062893081761,
+        "coverage": 0.9889937106918238
+      },
+      "quality": true
+    },
+    "CACHED": {
+      "tps": 57.419949233682026,
+      "e2e": 54.38157904550738,
+      "ttft": 0.14679686583500975,
+      "tokens": 2482,
+      "rounds": 1274,
+      "accepted": 1206,
+      "drafted": 2330,
+      "first": {
+        "issued": 630,
+        "hits": 380,
+        "rate": 0.6031746031746031,
+        "proposed": 637,
+        "all_rate": 0.6012558869701727,
+        "coverage": 0.989010989010989
+      },
+      "quality": true
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "eligible": false,
+  "reason": "Frozen candidate after preceding gate failure",
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "arms": {
+    "parent": {
+      "head": "0d4aa3d34bb5e49e64dfa377be04f81623d34a492d1621dda795d24a8dc25a20",
+      "worker": "05ddc7235e27749870cb4300f52dbda8eef799e008586dd9de51fa56fd056a8c"
+    },
+    "candidate": {
+      "head": "426f577ad2f98596b1c92b879db774fb78061fc89aa87b59aa682608412b8a0c",
+      "worker": "a9f4ed09c47ac33344a80f07cf45e4e75823065d55a6b4aa128459aa0facb460"
+    }
+  },
+  "tasks": [
+    {
+      "id": "r37-switch",
+      "prompt": "A desk instrument has a copper switch on the front and a silver switch at the rear. Which metal is the rear switch? Reply only with its name in lowercase.",
+      "expected": "silver",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r37-sums",
+      "prompt": "Measurements were recorded in pairs: 12 and 9, 18 and 7, 11 and 15. Return only a JSON array of the sums of the three pairs, in order.",
+      "expected": [
+        21,
+        25,
+        26
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r37-card",
+      "prompt": "Read the work card: Set the timer. Seal the jar. Label the box. Copy the complete sentence about the jar, with its period.",
+      "expected": "Seal the jar.",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r37-sort",
+      "prompt": "Lab records show that lot T took 17 minutes, lot U took 23 minutes and lot V took 12 minutes. Return only a JSON array of the lot letters, fastest first.",
+      "expected": [
+        "V",
+        "T",
+        "U"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

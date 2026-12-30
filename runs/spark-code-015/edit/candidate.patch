@@ -1,0 +1,73 @@
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -272,6 +272,9 @@
+     held: [draft.max_block]u32 = undefined,
+     confs: [draft.max_block]f32 = undefined,
+     nheld: usize = 0,
++    wide_misses: u8 = 0,
++    short_passes: u8 = 0,
++    reported_cap: bool = false,
+ };
+ 
+ extern "c" fn exp(x: f64) f64;
+@@ -357,6 +360,7 @@
+             .verify = verifyFn,
+             .keep = keepFn,
+             .draft = draftFn,
++            .tree = actualHeldFn,
+             .probabilities = probabilitiesFn,
+             .release = releaseFn,
+         } };
+@@ -758,6 +762,17 @@
+             const row0 = self.built.wins[k].row;
+             for (0..w.rows()) |r| o.sampled[r] = if (greedy) tokens[row0 + r] else try draw(logits[(row0 + r) * V ..][0..V], w.positions[r], w.stream.sampling);
+             const l = self.streams.getPtr(w.stream).?;
++            if (adaptive(m) and greedy and w.held >= 6 and w.parents == null and w.tokens.len == 0 and w.stream.gate == null) {
++                if (std.mem.eql(u32, l.held[0..6], o.sampled[0..6])) {
++                    l.wide_misses = 0;
++                } else {
++                    l.wide_misses += 1;
++                    if (l.wide_misses >= 1) {
++                        l.short_passes = 2;
++                        l.wide_misses = 0;
++                    }
++                }
++            }
+             @memcpy(o.drafts[0..w.held], l.held[0..w.held]);
+             @memcpy(o.drafts[w.held..][0..w.tokens.len], w.tokens);
+             l.nheld = 0;
+@@ -771,6 +786,19 @@
+             if (path.len == 0) return error.EmptyPath;
+             for (path, 0..) |r, i| if (r != i) return error.TreesNotBuilt;
+         }
++    }
++
++    // The planner reads the actual held count after a request-local depth cap.
++    fn actualHeldFn(ptr: *anyopaque, stream: *lanes.Stream, _: std.mem.Allocator) anyerror!?lanes.stream.Held {
++        const self = of(ptr);
++        if (!adaptive(self.m)) return null;
++        const lane = self.streams.getPtr(stream) orelse return error.UnknownStream;
++        return .{ .count = @intCast(lane.nheld) };
++    }
++
++    fn adaptive(m: *const Model) bool {
++        return m.world == 2 and m.pgraphs == null and m.eng.c.hidden == 5120 and
++            m.eng.round_rows == 20 and m.dr != null and m.dr.?.n == 8;
+     }
+ 
+     /// One drafter pass for every stream asked: its pending token at its new length, `depth` drafts held.
+@@ -806,6 +834,14 @@
+             q0[n] = @intCast(r.position - 1);
+             slots[n] = @intCast(l.slot);
+             depths[n] = @min(r.depth, block);
++            if (depths[n] > 5 and l.short_passes > 0) {
++                depths[n] = 5;
++                l.short_passes -= 1;
++                if (!l.reported_cap) {
++                    std.debug.print("rsi per-stream cap requested={d} granted=5 slot={d}\n", .{r.depth, l.slot});
++                    l.reported_cap = true;
++                }
++            }
+             asked[n] = l;
+             steps = @max(steps, depths[n]);
+             n += 1;

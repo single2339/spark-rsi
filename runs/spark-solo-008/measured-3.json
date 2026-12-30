@@ -1,0 +1,26 @@
+{
+  "tps": 57.77543399863289,
+  "e2e": 54.68070191098956,
+  "mean_ttft_s": 0.14730399078042763,
+  "tokens": 2482,
+  "profile": {
+    "rounds": 638,
+    "target_forward_ms": 31.47,
+    "step_ms": 35.07,
+    "tokens": 1241,
+    "drafted": 1164,
+    "accepted": 602,
+    "forward_mean_ms": 31.474449905956114,
+    "forward_p50_ms": 31.367451,
+    "forward_p95_ms": 38.091125,
+    "commit_hist": {
+      "2": 212,
+      "3": 113,
+      "1": 261,
+      "4": 52
+    },
+    "per_round": 1.9310344827586208,
+    "moe_ms": 15.212
+  },
+  "quality": true
+}

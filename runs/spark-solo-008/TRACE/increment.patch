@@ -1,0 +1,22 @@
+--- a/zig/src/families/dsv41/lanes_main.zig
++++ b/zig/src/families/dsv41/lanes_main.zig
+@@ -230,6 +230,8 @@
+             try w.print("{{\"rank\": 0, \"request\": {d}, \"name\": \"{s}\", \"prompt_tokens\": {d}, \"prefill_s\": {d:.2}}}\n", .{ j.index, r.name, r.prompt.len, seconds(j.began, io) });
+             try w.flush();
+         }
++        const trace_single = ln.prof != null and admitted == finished + 1;
++        const before = if (trace_single) jobs[finished].stream.emitted().len else 0;
+         const s0 = m.now();
+         if (core.live.items.len > 0) core.step() catch |err| {
+             try w.print("{{\"rank\": 0, \"step\": {d}, \"error\": \"{s}\"}}\n", .{ core.steps, @errorName(err) });
+@@ -237,6 +239,10 @@
+             return 1;
+         };
+         step_ns += m.now() - s0;
++        if (trace_single) {
++            const j = &jobs[finished];
++            try w.print("{{\"rank\":0,\"verify_request\":{d},\"round\":{d},\"forward_ns\":{d},\"committed\":{d},\"before\":{d}}}\n", .{j.index, j.stream.rounds, m.t_forward, j.stream.emitted().len - before, before});
++        }
+         // the finished streams' replies
+         for (jobs[0..admitted]) |*j| {
+             if (j.done or !j.stream.finished) continue;

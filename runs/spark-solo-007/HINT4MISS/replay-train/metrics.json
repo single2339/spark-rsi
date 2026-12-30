@@ -1,0 +1,54 @@
+{
+  "requests": 9,
+  "rounds": 636,
+  "drafted": 1164,
+  "accepted": 604,
+  "proposed": 636,
+  "proposed_hit": 382,
+  "issued": 629,
+  "hits": 379,
+  "rate": 0.6025437201907791,
+  "all_rate": 0.60062893081761,
+  "coverage": 0.9889937106918238,
+  "first_by_request": {
+    "0": {
+      "issued": 71,
+      "hits": 53
+    },
+    "1": {
+      "issued": 83,
+      "hits": 47
+    },
+    "2": {
+      "issued": 68,
+      "hits": 39
+    },
+    "3": {
+      "issued": 52,
+      "hits": 30
+    },
+    "4": {
+      "issued": 79,
+      "hits": 43
+    },
+    "5": {
+      "issued": 69,
+      "hits": 46
+    },
+    "6": {
+      "issued": 84,
+      "hits": 45
+    },
+    "7": {
+      "issued": 68,
+      "hits": 42
+    },
+    "8": {
+      "issued": 55,
+      "hits": 34
+    }
+  },
+  "rank": {},
+  "gaps": {},
+  "counterfactual": {}
+}

@@ -1,0 +1,841 @@
+{
+  "rows": [
+    {
+      "id": "0",
+      "text": "预填充和解码是推理引擎两个阶段。预填充一次性并行处理整段输入 prompt，计算所有 token 的 KV 并写入缓存，属于计算密集型，受算力限制。解码阶段逐 token 自回归生成，每步只处理一个新 token，却要读取全部历史 KV，属于访存密集型，受显存带宽限制。指标上：预填充看首 token 延迟（TTFT）、输入吞吐（tokens/s）和 GPU 利用率，关注算力是否打满；解码看每 token 输出延迟（TPOT/ITL）、输出吞吐和 KV 缓存命中率与显存带宽利用率，关注访存效率与批处理规模。两者需分别调优：预填充重并行与分块，解码重批处理与 KV 管理。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 32,
+        "completion_tokens": 168,
+        "total_tokens": 200,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 66.77566286178259,
+        "seconds": 2.639674645,
+        "prefill_seconds": 0.134578169,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.139427414,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "4bb15309a3e0",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 71,
+        "drafted": 159,
+        "accepted": 97,
+        "acceptance_rate": 0.610062893081761,
+        "tokens_per_round": 2.3661971830985915
+      },
+      "queue_s": 1.0830117389559746e-06,
+      "ttft_s": 0.15816391599946655,
+      "e2e_s": 2.6586977080150973,
+      "request_s": 2.6586966250033583,
+      "tpot_s": 0.014972062874341406,
+      "arm": "B",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "1",
+      "text": "该实验现象可解释为：改版可能引入了更激进的批处理或连续批处理策略，使单位时间吞吐上升，但新请求需等待批次填充或调度窗口，导致首token延迟增加；也可能因预填充阶段被拆分、缓存命中率下降或路由/排队策略变化。验证方法一：固定请求速率与输入长度，对比改版前后首token延迟分布（P50/P95）及吞吐，并记录批次大小与排队时间，判断是否由批处理等待导致。方法二：关闭或调小批处理窗口/连续批处理参数做消融实验，同时监测预填充耗时、KV缓存命中率与调度队列长度；若首token延迟随窗口缩小而恢复，则确认主因。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 39,
+        "completion_tokens": 159,
+        "total_tokens": 198,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 58.23035403022952,
+        "seconds": 2.869567682,
+        "prefill_seconds": 0.152019719,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.156613476,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "4c5f5f81bddd",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 81,
+        "drafted": 146,
+        "accepted": 77,
+        "acceptance_rate": 0.5273972602739726,
+        "tokens_per_round": 1.962962962962963
+      },
+      "queue_s": 6.660120561718941e-07,
+      "ttft_s": 0.1747729160124436,
+      "e2e_s": 2.8880157500097994,
+      "request_s": 2.888015083997743,
+      "tpot_s": 0.017171228379659544,
+      "arm": "B",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "2",
+      "text": "各位团队成员：反复调优推理引擎时，若始终在同一数据集上迭代，模型会逐渐拟合该数据的噪声与特定分布，导致评估结果虚高，无法反映真实泛化能力。独立测试集在整个调优过程中保持不可见，仅用于最终评估，能提供无偏的性能估计，有效检测过拟合与数据泄漏。请务必在调优阶段严格隔离测试集，禁止任何形式的窥探或间接使用；所有超参数选择、架构决策仅基于训练集与验证集。最终报告须注明测试集使用次数与评估流程，确保结论可信、可复现。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 31,
+        "completion_tokens": 128,
+        "total_tokens": 159,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 55.13355596225607,
+        "seconds": 2.432708496,
+        "prefill_seconds": 0.124924431,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.129853228,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "2a5415d1e7ad",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 69,
+        "drafted": 124,
+        "accepted": 59,
+        "acceptance_rate": 0.47580645161290325,
+        "tokens_per_round": 1.855072463768116
+      },
+      "queue_s": 6.67001586407423e-07,
+      "ttft_s": 0.14681245799874887,
+      "e2e_s": 2.4491085420013405,
+      "request_s": 2.449107874999754,
+      "tpot_s": 0.017855897968392966,
+      "arm": "B",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "3",
+      "text": "抽样偏差源于样本选取机制偏离总体，属系统性偏差，增大样本量也无法消除；随机误差源于抽样偶然性，服从统计分布，样本量增大可减小。例如：调查大学生月消费时只在图书馆发放问卷，遗漏常在外兼职的高消费群体，属抽样偏差；而同一问卷因受访者当天心情不同导致回答波动，属随机误差。区分关键：偏差有方向性且可追溯设计缺陷，随机误差无方向性且可通过重复抽样评估。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 102,
+        "total_tokens": 129,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 55.38062588748824,
+        "seconds": 1.944079267,
+        "prefill_seconds": 0.116018632,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.120650372,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "b16565748126",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 56,
+        "drafted": 89,
+        "accepted": 46,
+        "acceptance_rate": 0.5168539325842697,
+        "tokens_per_round": 1.8214285714285714
+      },
+      "queue_s": 5.420006345957518e-07,
+      "ttft_s": 0.13747483299812302,
+      "e2e_s": 1.962927208020119,
+      "request_s": 1.9629266660194844,
+      "tpot_s": 0.0180496728614821,
+      "arm": "B",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "4",
+      "text": "日志、指标、链路追踪是三种互补的可观测手段。日志记录离散事件，解决“发生了什么”的问题，便于排查具体错误、审计和还原现场，但数据量大、成本高。指标是可聚合的数值统计，解决“系统整体是否健康、趋势如何”的问题，适合监控告警和容量规划，但缺乏细节、难以定位根因。链路追踪记录一次请求在分布式系统中的完整调用路径与各环节耗时，解决“慢在哪、错在哪”的问题，适合定位跨服务性能瓶颈和依赖故障。实践中通常三者结合：指标发现异常，链路追踪缩小范围，日志确认细节。新人排查问题时，建议先看指标判断影响面，再用追踪定位环节，最后查日志确认原因。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 25,
+        "completion_tokens": 155,
+        "total_tokens": 180,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 58.17642292645638,
+        "seconds": 2.764080336,
+        "prefill_seconds": 0.112778942,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.117265339,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "ef5ea622d483",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 77,
+        "drafted": 155,
+        "accepted": 78,
+        "acceptance_rate": 0.5032258064516129,
+        "tokens_per_round": 2.012987012987013
+      },
+      "queue_s": 3.7497375160455704e-07,
+      "ttft_s": 0.1347297089814674,
+      "e2e_s": 2.7820965419814456,
+      "request_s": 2.782096167007694,
+      "tpot_s": 0.017189409090931734,
+      "arm": "B",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "5",
+      "text": "评价中文问答模型时，事实准确性与引用质量需并重。事实准确性是底线，确保答案本身正确；但若缺乏可靠引用，用户难以验证真伪，模型也可能沦为“自信的幻觉制造者”。引用质量反映模型的信息溯源能力：优质引用应来源权威、与论断直接相关、可追溯且时效合理。仅看准确性，会忽略模型是否“碰巧说对”或编造来源；仅看引用，则可能被形式合规但内容错误的答案误导。二者结合，才能区分“真懂”与“装懂”，推动模型从“给答案”转向“给可验证的答案”，提升中文问答生态的可信度。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 144,
+        "total_tokens": 168,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 60.744747700292635,
+        "seconds": 2.467762453,
+        "prefill_seconds": 0.109566409,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.113944339,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "622703e9f202",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 70,
+        "drafted": 131,
+        "accepted": 74,
+        "acceptance_rate": 0.5648854961832062,
+        "tokens_per_round": 2.057142857142857
+      },
+      "queue_s": 3.7500285543501377e-07,
+      "ttft_s": 0.13193770800717175,
+      "e2e_s": 2.486199333012337,
+      "request_s": 2.4861989580094814,
+      "tpot_s": 0.016461543999962393,
+      "arm": "B",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "6",
+      "text": "同一项观测的含义取决于它相对于基准率的位置。基准率是背景中某事件原本发生的概率。若基准率极低，即使观测灵敏度很高，阳性结果中假阳性比例仍可能很大，因此该观测对“事件真实存在”的支持有限；若基准率较高，同样结果则更有说服力。科研中，基因组关联研究筛查罕见变异：某变异在病例组频率为1%，对照组为0.5%，若疾病本身极罕见且候选变异极多，这一差异可能主要反映多重比较与抽样噪声；但若该变异位于已知高置信通路且先验概率较高，同样频率差就更可能是真实关联。故解释观测必须结合先验基准率与检验特性。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 151,
+        "total_tokens": 179,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 52.98638371136139,
+        "seconds": 2.954169548,
+        "prefill_seconds": 0.119168206,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.123548727,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "27f80f121703",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 87,
+        "drafted": 139,
+        "accepted": 64,
+        "acceptance_rate": 0.460431654676259,
+        "tokens_per_round": 1.735632183908046
+      },
+      "queue_s": 6.250047590583563e-07,
+      "ttft_s": 0.14142970799002796,
+      "e2e_s": 2.9726971659983974,
+      "request_s": 2.9726965409936383,
+      "tpot_s": 0.018872648053414497,
+      "arm": "B",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "7",
+      "text": "均值相同不代表体验相同。接口A可能稳定在200ms，接口B则一半请求50ms、一半350ms，均值也是200ms，但用户对慢请求更敏感，尾部延迟会直接拉低体感。其次，均值掩盖了分布：P95/P99、超时率、抖动、重试和排队都会影响感知。前端串行调用时，任一慢请求会放大整体等待；缓存命中、并发限制、网络RTT和首字节时间也会造成差异。建议后端关注分位数和长尾，优化慢路径、削峰与超时策略，而不是只看平均耗时。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 26,
+        "completion_tokens": 131,
+        "total_tokens": 157,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 54.91218816693625,
+        "seconds": 2.488834949,
+        "prefill_seconds": 0.116951737,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.121891973,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "9f96a85d6730",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 71,
+        "drafted": 117,
+        "accepted": 60,
+        "acceptance_rate": 0.5128205128205128,
+        "tokens_per_round": 1.8450704225352113
+      },
+      "queue_s": 7.910130079835653e-07,
+      "ttft_s": 0.14027750000241213,
+      "e2e_s": 2.5083375410176814,
+      "request_s": 2.5083367500046734,
+      "tpot_s": 0.01820713044614352,
+      "arm": "B",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "8",
+      "text": "记录失败实验时，请先写清日期、目的、假设与预期结果。按时间顺序列出操作步骤、试剂批号、仪器设置、环境条件及偏离原方案之处。客观描述实际现象与原始数据，附上照片或日志，不删改异常值。随后写明你对该失败的初步解释，并区分观察与推断。最后列出为验证解释所需的关键重复实验、对照与观察指标，使同事能按记录复现并独立检验你的解释。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 103,
+        "total_tokens": 131,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 54.23128176791392,
+        "seconds": 2.005604067,
+        "prefill_seconds": 0.120694738,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.125074891,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "91e00af7cc4c",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 56,
+        "drafted": 104,
+        "accepted": 47,
+        "acceptance_rate": 0.4519230769230769,
+        "tokens_per_round": 1.8392857142857142
+      },
+      "queue_s": 5.420006345957518e-07,
+      "ttft_s": 0.14269541701651178,
+      "e2e_s": 2.023786834004568,
+      "request_s": 2.0237862920039333,
+      "tpot_s": 0.018440501637158768,
+      "arm": "B",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "0",
+      "text": "预填充和解码是推理引擎两个阶段。预填充一次性并行处理整段输入 prompt，计算所有 token 的 KV 并写入缓存，属于计算密集型，受算力限制。解码阶段逐 token 自回归生成，每步只处理一个新 token，却要读取全部历史 KV，属于访存密集型，受显存带宽限制。指标上：预填充看首 token 延迟（TTFT）、输入吞吐（tokens/s）和 GPU 利用率，关注算力是否打满；解码看每 token 输出延迟（TPOT/ITL）、输出吞吐和 KV 缓存命中率与显存带宽利用率，关注访存效率与批处理规模。两者需分别调优：预填充重并行与分块，解码重批处理与 KV 管理。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 32,
+        "completion_tokens": 168,
+        "total_tokens": 200,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 66.59919827574053,
+        "seconds": 2.643653072,
+        "prefill_seconds": 0.131826058,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.136423892,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "4bb15309a3e0",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 71,
+        "drafted": 159,
+        "accepted": 97,
+        "acceptance_rate": 0.610062893081761,
+        "tokens_per_round": 2.3661971830985915
+      },
+      "queue_s": 2.540997229516506e-06,
+      "ttft_s": 0.15203666599700227,
+      "e2e_s": 2.661315207980806,
+      "request_s": 2.6613126669835765,
+      "tpot_s": 0.015012317365328195,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "1",
+      "text": "该实验现象可解释为：改版可能引入了更激进的批处理或连续批处理策略，使单位时间吞吐上升，但新请求需等待批次填充或调度窗口，导致首token延迟增加；也可能因预填充阶段被拆分、缓存命中率下降或路由/排队策略变化。验证方法一：固定请求速率与输入长度，对比改版前后首token延迟分布（P50/P95）及吞吐，并记录批次大小与排队时间，判断是否由批处理等待导致。方法二：关闭或调小批处理窗口/连续批处理参数做消融实验，同时监测预填充耗时、KV缓存命中率与调度队列长度；若首token延迟随窗口缩小而恢复，则确认主因。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 39,
+        "completion_tokens": 159,
+        "total_tokens": 198,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 58.40521141332492,
+        "seconds": 2.855573136,
+        "prefill_seconds": 0.146147865,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.150677779,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "4c5f5f81bddd",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 81,
+        "drafted": 146,
+        "accepted": 77,
+        "acceptance_rate": 0.5273972602739726,
+        "tokens_per_round": 1.962962962962963
+      },
+      "queue_s": 2.0899460650980473e-07,
+      "ttft_s": 0.1671094589983113,
+      "e2e_s": 2.8725733339961153,
+      "request_s": 2.8725731250015087,
+      "tpot_s": 0.017121885019012646,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "2",
+      "text": "各位团队成员：反复调优推理引擎时，若始终在同一数据集上迭代，模型会逐渐拟合该数据的噪声与特定分布，导致评估结果虚高，无法反映真实泛化能力。独立测试集在整个调优过程中保持不可见，仅用于最终评估，能提供无偏的性能估计，有效检测过拟合与数据泄漏。请务必在调优阶段严格隔离测试集，禁止任何形式的窥探或间接使用；所有超参数选择、架构决策仅基于训练集与验证集。最终报告须注明测试集使用次数与评估流程，确保结论可信、可复现。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 31,
+        "completion_tokens": 128,
+        "total_tokens": 159,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 55.31868108414772,
+        "seconds": 2.425286749,
+        "prefill_seconds": 0.124701996,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.13017908,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "2a5415d1e7ad",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 69,
+        "drafted": 124,
+        "accepted": 59,
+        "acceptance_rate": 0.47580645161290325,
+        "tokens_per_round": 1.855072463768116
+      },
+      "queue_s": 7.079797796905041e-07,
+      "ttft_s": 0.14835370797663927,
+      "e2e_s": 2.4440104169771075,
+      "request_s": 2.444009708997328,
+      "tpot_s": 0.0178048841890835,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "3",
+      "text": "抽样偏差源于样本选取机制偏离总体，属系统性偏差，增大样本量也无法消除；随机误差源于抽样偶然性，服从统计分布，样本量增大可减小。例如：调查大学生月消费时只在图书馆发放问卷，遗漏常在外兼职的高消费群体，属抽样偏差；而同一问卷因受访者当天心情不同导致回答波动，属随机误差。区分关键：偏差有方向性且可追溯设计缺陷，随机误差无方向性且可通过重复抽样评估。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 102,
+        "total_tokens": 129,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 55.320145817550774,
+        "seconds": 1.946557694,
+        "prefill_seconds": 0.116538331,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.121469606,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "b16565748126",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 56,
+        "drafted": 89,
+        "accepted": 46,
+        "acceptance_rate": 0.5168539325842697,
+        "tokens_per_round": 1.8214285714285714
+      },
+      "queue_s": 6.67001586407423e-07,
+      "ttft_s": 0.13660349999554455,
+      "e2e_s": 1.9619754579907749,
+      "request_s": 1.9619747909891885,
+      "tpot_s": 0.018071757009976756,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "4",
+      "text": "日志、指标、链路追踪是三种互补的可观测手段。日志记录离散事件，解决“发生了什么”的问题，便于排查具体错误、审计和还原现场，但数据量大、成本高。指标是可聚合的数值统计，解决“系统整体是否健康、趋势如何”的问题，适合监控告警和容量规划，但缺乏细节、难以定位根因。链路追踪记录一次请求在分布式系统中的完整调用路径与各环节耗时，解决“慢在哪、错在哪”的问题，适合定位跨服务性能瓶颈和依赖故障。实践中通常三者结合：指标发现异常，链路追踪缩小范围，日志确认细节。新人排查问题时，建议先看指标判断影响面，再用追踪定位环节，最后查日志确认原因。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 25,
+        "completion_tokens": 155,
+        "total_tokens": 180,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 57.69835294933587,
+        "seconds": 2.784842291,
+        "prefill_seconds": 0.111595184,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.116469179,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "ef5ea622d483",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 77,
+        "drafted": 155,
+        "accepted": 78,
+        "acceptance_rate": 0.5032258064516129,
+        "tokens_per_round": 2.012987012987013
+      },
+      "queue_s": 4.169996827840805e-07,
+      "ttft_s": 0.13263479201123118,
+      "e2e_s": 2.801514999999199,
+      "request_s": 2.8015145829995163,
+      "tpot_s": 0.01732879220780179,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "5",
+      "text": "评价中文问答模型时，事实准确性与引用质量需并重。事实准确性是底线，确保答案本身正确；但若缺乏可靠引用，用户难以验证真伪，模型也可能沦为“自信的幻觉制造者”。引用质量反映模型的信息溯源能力：优质引用应来源权威、与论断直接相关、可追溯且时效合理。仅看准确性，会忽略模型是否“碰巧说对”或编造来源；仅看引用，则可能被形式合规但内容错误的答案误导。二者结合，才能区分“真懂”与“装懂”，推动模型从“给答案”转向“给可验证的答案”，提升中文问答生态的可信度。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 144,
+        "total_tokens": 168,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 60.48174528100201,
+        "seconds": 2.47769919,
+        "prefill_seconds": 0.10909438,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.113766246,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "622703e9f202",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 70,
+        "drafted": 131,
+        "accepted": 74,
+        "acceptance_rate": 0.5648854961832062,
+        "tokens_per_round": 2.057142857142857
+      },
+      "queue_s": 6.67001586407423e-07,
+      "ttft_s": 0.15157987500424497,
+      "e2e_s": 2.51828479199321,
+      "request_s": 2.5182841249916237,
+      "tpot_s": 0.016532879370595232,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "6",
+      "text": "同一项观测的含义取决于它相对于基准率的位置。基准率是背景中某事件原本发生的概率。若基准率极低，即使观测灵敏度很高，阳性结果中假阳性比例仍可能很大，因此该观测对“事件真实存在”的支持有限；若基准率较高，同样结果则更有说服力。科研中，基因组关联研究筛查罕见变异：某变异在病例组频率为1%，对照组为0.5%，若疾病本身极罕见且候选变异极多，这一差异可能主要反映多重比较与抽样噪声；但若该变异位于已知高置信通路且先验概率较高，同样频率差就更可能是真实关联。故解释观测必须结合先验基准率与检验特性。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 151,
+        "total_tokens": 179,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 52.936860808580484,
+        "seconds": 2.957391164,
+        "prefill_seconds": 0.119627155,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.12413598,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "27f80f121703",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 87,
+        "drafted": 139,
+        "accepted": 64,
+        "acceptance_rate": 0.460431654676259,
+        "tokens_per_round": 1.735632183908046
+      },
+      "queue_s": 1.0829826351255178e-06,
+      "ttft_s": 0.14221099999849685,
+      "e2e_s": 2.9775231659878045,
+      "request_s": 2.9775220830051694,
+      "tpot_s": 0.018886673053299698,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "7",
+      "text": "均值相同不代表体验相同。接口A可能稳定在200ms，接口B则一半请求50ms、一半350ms，均值也是200ms，但用户对慢请求更敏感，尾部延迟会直接拉低体感。其次，均值掩盖了分布：P95/P99、超时率、抖动、重试和排队都会影响感知。前端串行调用时，任一慢请求会放大整体等待；缓存命中、并发限制、网络RTT和首字节时间也会造成差异。建议后端关注分位数和长尾，优化慢路径、削峰与超时策略，而不是只看平均耗时。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 26,
+        "completion_tokens": 131,
+        "total_tokens": 157,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 55.015273617454014,
+        "seconds": 2.485045799,
+        "prefill_seconds": 0.117712367,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.122368073,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "9f96a85d6730",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 71,
+        "drafted": 117,
+        "accepted": 60,
+        "acceptance_rate": 0.5128205128205128,
+        "tokens_per_round": 1.8450704225352113
+      },
+      "queue_s": 5.420006345957518e-07,
+      "ttft_s": 0.14027683399035595,
+      "e2e_s": 2.5036883749999106,
+      "request_s": 2.503687832999276,
+      "tpot_s": 0.018171927884731515,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "8",
+      "text": "记录失败实验时，请先写清日期、目的、假设与预期结果。按时间顺序列出操作步骤、试剂批号、仪器设置、环境条件及偏离原方案之处。客观描述实际现象与原始数据，附上照片或日志，不删改异常值。随后写明你对该失败的初步解释，并区分观察与推断。最后列出为验证解释所需的关键重复实验、对照与观察指标，使同事能按记录复现并独立检验你的解释。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 103,
+        "total_tokens": 131,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 54.04583250005169,
+        "seconds": 2.012007389,
+        "prefill_seconds": 0.120141541,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.124997807,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "91e00af7cc4c",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 56,
+        "drafted": 104,
+        "accepted": 47,
+        "acceptance_rate": 0.4519230769230769,
+        "tokens_per_round": 1.8392857142857142
+      },
+      "queue_s": 3.7500285543501377e-07,
+      "ttft_s": 0.1425375830149278,
+      "e2e_s": 2.0301780000154395,
+      "request_s": 2.030177625012584,
+      "tpot_s": 0.01850495180377609,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    }
+  ],
+  "scores": {
+    "B": {
+      "tps": 57.57210483624595,
+      "e2e": 54.5459375824756,
+      "mean_ttft_s": 0.14564653233295152,
+      "tokens": 2482
+    }
+  },
+  "match": true
+}

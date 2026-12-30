@@ -1,0 +1,13 @@
+--- a/zig/src/families/dsv41/round.zig
++++ b/zig/src/families/dsv41/round.zig
+@@ -728,8 +728,8 @@
+     // the prefetch behind wo_b: the ffn mix's weights, the router, the shared expert's gate
+     if (R <= 4 and rd.pf != null and e.world == 2 and c.hidden == 5120) {
+         const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
+-        if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo EXPERT_FIRST\n", .{});
+-        try rd.prefetch(e, &.{ lay.experts.shared_gate, lay.experts.shared_up, .{ lay.hc_ffn[0], hcFnBytes(c) }, .{ lay.gate_w, @as(u64, c.experts) * c.hidden * 2 }, lay.experts.shared_down }, prefetch_budget / 2);
++        if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo BUDGET12\n", .{});
++        try rd.prefetch(e, &.{ lay.experts.shared_gate, lay.experts.shared_up, .{ lay.hc_ffn[0], hcFnBytes(c) }, .{ lay.gate_w, @as(u64, c.experts) * c.hidden * 2 }, lay.experts.shared_down }, prefetch_budget * 3 / 4);
+     } else try rd.prefetch(e, &.{ .{ lay.hc_ffn[0], hcFnBytes(c) }, .{ lay.gate_w, @as(u64, c.experts) * c.hidden * 2 }, lay.experts.shared_gate, lay.experts.shared_up, lay.experts.shared_down }, prefetch_budget / 2);
+ }
+ 

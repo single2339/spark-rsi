@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "prefill_gate_up",
+  "file": "zig/src/families/dsv41/exl3_experts.zig",
+  "source_sha256": "b11861a34df9c4dcb02cf1a868d51b989795c187a346b678960b0084120e09f5",
+  "hypothesis": "For the observed multi-row prompt workload (414/238 rows per layer, 32-row worklist), the folded grouped_rows variant <CB,8,4,1,LO,HI,2,true> computes both gate and up reduced FP32 outputs in one pass, halving gate/up kernel launches and eliminating the separate MMA path's per-program K-split overhead. Registering it in a three-slot registry alongside k.rows and dispatching it only for d=5120, i=1152, cgu[2]=4 preserves all other shapes on the existing MMA ABI."
+}

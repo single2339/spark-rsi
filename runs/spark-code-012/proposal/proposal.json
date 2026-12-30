@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "draft_span",
+  "file": "zig/src/families/dsv41/lanes.zig",
+  "source_sha256": "15e96efb89b4fd74ad36a763f68462c65c97d82723d09ebd47e7690b886db5fd",
+  "hypothesis": "Implementing the measured prefix handoff in extendSpan enables draft-prefix reuse against history suffixes, reducing redundant GPU work for multi-row inference while preserving all existing semantics."
+}

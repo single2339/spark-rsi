@@ -1,0 +1,56 @@
+--- a/zig/src/core/lanes/backend.zig
++++ b/zig/src/core/lanes/backend.zig
+@@ -66,6 +66,8 @@
+         unspeculate: ?*const fn (ptr: *anyopaque, s: *Stream) anyerror!void = null,
+         /// Each held draft's chance of landing, for heads that give them; false when it has none.
+         probabilities: ?*const fn (ptr: *anyopaque, s: *Stream, out: []f64) anyerror!bool = null,
++        /// Cap an opaque linear draft before allocating verifier rows.
++        held_limit: ?*const fn (*anyopaque, *Stream, u32) u32 = null,
+         /// A tree head's held drafts as host tokens and parents (gpa-owned), read where Python reads them.
+         tree: ?*const fn (ptr: *anyopaque, s: *Stream, gpa: std.mem.Allocator) anyerror!?Held = null,
+         /// The head's best tokens and probabilities at each level it drafted for the stream (waits for the drafts).
+--- a/zig/src/core/lanes/windows.zig
++++ b/zig/src/core/lanes/windows.zig
+@@ -66,6 +66,9 @@
+                 }
+             } else {
+                 p.held = q.count;
++                if (q.parents == null and s.lanes == null) {
++                    if (e.backend.vtable.held_limit) |limit| p.held = @min(q.count, limit(e.backend.ptr, s, q.count));
++                }
+                 if (s.lanes) |*l| {
+                     // a held tree is a lone stream's (shared rounds verify chains); a chain's lanes are observed too
+                     if (q.parents) |parents| {
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -358,6 +358,7 @@
+             .keep = keepFn,
+             .draft = draftFn,
+             .probabilities = probabilitiesFn,
++            .held_limit = stopBoundedDraft,
+             .release = releaseFn,
+         } };
+     }
+@@ -836,6 +837,22 @@
+             }
+             l.nheld = k;
+         }
++    }
++
++    fn stopBoundedDraft(ptr: *anyopaque, s: *lanes.Stream, requested: u32) u32 {
++        const self = of(ptr);
++        const l = self.streams.getPtr(s) orelse return requested;
++        if (s.gate != null) return requested;
++        if (s.force.items.len != 0) return requested;
++        if (s.sampling) |samp| {
++            if (samp.temperature != 0) return requested;
++        }
++        if (requested > l.nheld) return requested;
++        const held = l.held[0..requested];
++        for (held, 0..) |tok, i| {
++            if (s.isEos(tok)) return @intCast(i + 1);
++        }
++        return requested;
+     }
+ 
+     /// The chance that each held draft lands with every earlier one, as the round loop's allocation reads it: the

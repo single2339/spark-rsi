@@ -1,0 +1,24 @@
+{
+  "train": [
+    "请用约两百个汉字向工程师解释推理引擎的预填充与解码阶段有何不同，并说明各自该看什么指标。",
+    "请用约两百个汉字分析一项实验：模型服务改版后吞吐提高，但首个 token 变慢。解释可能原因，并给出两项验证方法。",
+    "用约两百个汉字写一份给研究团队的说明，解释为什么必须用独立测试集评估反复调优的推理引擎。",
+    "用约两百个汉字向数据分析师说明怎样区分抽样偏差和随机误差，并各举一个例子。",
+    "请用约两百个汉字给组内新人说明日志、指标、链路追踪各自解决什么问题。",
+    "用约两百个汉字讨论为何评价中文问答模型时需要同时看事实准确性和引用质量。",
+    "请用约两百个汉字解释为什么同一项观测在不同基准率下有不同含义，并举一个科研中的例子。",
+    "用约两百个汉字向后端团队解释为什么均值相同的两个接口，用户感受到的速度可以很不一样。",
+    "用约两百个汉字告诉研究助理如何记录一次失败的实验，使同事能复现并检验自己的解释。"
+  ],
+  "independent": [
+    "请用约两百个汉字解释盲法与随机分组如何分别减少实验偏差，并用一个例子说明。",
+    "请用约两百个汉字向团队解释消息队列积压时如何区分生产变快与消费变慢。",
+    "用约两百个汉字说明多次比较为何会产生假阳性，并举一个指标评估的例子。",
+    "用约两百个汉字解释测量传感器漂移时为什么要保留参考传感器及原始时间戳。",
+    "请用约两百个汉字向研究助理解释地板效应与天花板效应对实验结果的影响。",
+    "请用约两百个汉字解释数据库事务隔离如何影响重复读取同一记录的结果。"
+  ],
+  "warmup": "用约两百个汉字向同事说明为什么性能测试需要预热，并说明怎样记录测试条件。",
+  "criterion": "Same target and greedy decoding, natural EOS, exact full output and token fingerprint, zero prompt cache hits. Aggregate post-first-token rate over all requests. Train twice. Freeze candidate before new independent paired ABBA. Any strictly positive aggregate independent gain with output parity qualifies; report both paired results. Absolute target 120 single-stream output tokens per second, excluding the first token.",
+  "confirmation": "Measure the frozen candidate with ABBA. If the two paired changes disagree in sign, run one more prespecified ABBA on the same frozen candidate and pool all observations. Require exact output, token digest, usage and natural EOS plus a positive aggregate generation-rate change. Report TTFT and end-to-end rate separately."
+}

@@ -1,0 +1,28 @@
+{
+  "target": "TAP",
+  "hypothesis": "TAP is the only option that directly strengthens the latest target signal, which the data show is critical: removing it (mode 7) collapsed hit rate from 370 to 237 with 162 damage, while prior speculative target forecasts are stale and only weakly helpful. TAP adds one extra copy of the most recent absorbed target KV to the first draft query in each draft attention stage, preserving all original history and all three block keys. This targets the first-draft hit rate on genuinely submitted windows without gaming coverage, and unlike HINT4MISS it does not condition on a mismatch or exclude windows with accepted drafts. It is a feasible source change rather than a claim about the independent set.",
+  "patch_sha256": "d8d6c214964007ce3b5a54bd561676a55bbbbde34a7bf97ce8590aae9fc73c48",
+  "source_files": {
+    "zig/src/core/lane_host.zig": "98810e260080b95f7933283c135c0726c07b02a13cf784b47d19bb39a9947c89",
+    "zig/src/core/lanes/backend.zig": "723cf9740bd8b46fc1ef529e3f2a8556e1883835cf4e7fe2567e94b8fb24d378",
+    "zig/src/families/dsv41/draft.zig": "d51fa1ac1e168b8cbfba1464e37710e798140b446506a96f4f0cb7c7e6d80b1f",
+    "zig/src/families/dsv41/exl3_experts.zig": "e589a15683ea4d471d9af281e846a2c2ff4626b273ad7f7ba7916aff5d7b0caf",
+    "zig/src/families/dsv41/lanes.zig": "1d3d3ec623906f220eac9ada62442659b1de22310a913d406f95dfb36cb3d793",
+    "zig/src/families/dsv41/lanes_main.zig": "04154b1f59d1aaa7ffcd146afac858865f1d5db2c9d04e965c99616c51acca2a",
+    "zig/src/families/dsv41/model.zig": "02ed7129952bb80589fe10958d4e583632af6f199162dad1719f5429fc6c7b9f",
+    "zig/src/families/dsv41/prompt.zig": "74c8f0e3795574a701b498807fc7c3a49489f3f8d0abf6b10c26e549c4f6daa2",
+    "zig/src/families/dsv41/tri_norm.zig": "2292637a2c84e5762d664998a0c6bf5045ae6a8e4df5a9a2c6ad385458382f74",
+    "zig/src/native/cuda.zig": "8e86d5c8b2d465b16b5b6871b31c03ec64918f564e8000d8a1984ac17b10ef4b",
+    "zig/src/core/lanes/config.zig": "315f0209aa55aa1c04835ac064fee3871bfb4d818d93e4dd3a3584c39714c05d",
+    "zig/src/core/lanes/engine.zig": "d537f361c451a94ff073fe98886ee6a387154ea7df90d1c2a882af556ca29df5",
+    "zig/src/families/dsv41/round.zig": "00ab6565b2c9d36d06815668be698bb0bea8fc6a00496cceb92c33b87b5c8453",
+    "zig/kernels/cuda/experts_prefill.cu": "81a5ad039d9ecb50fde615ff6963a2930b95481da61acf4db7978bbd70515afd",
+    "zig/src/core/lanes/windows.zig": "6b5ab1c45db219b8d9510766e658871df70a42e31ce2660cc04aacd78328bafe"
+  },
+  "verify_grouped_prefill": true,
+  "parent_sha256": "acbbb5345bef4d3c414607bec84c73c9414019e1f520538a60e18f1e6fb5e562",
+  "child_sha256": "317d3880148ef96d6516c260f691107a46f12a16f726623a42e4899e2ae34cfd",
+  "mutation": {
+    "floor": 0.175
+  }
+}

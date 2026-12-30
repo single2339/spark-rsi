@@ -1,0 +1,57 @@
+{
+  "version": "028",
+  "eligible": false,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r28-rank",
+      "prompt": "Measured transit times were 19 for mauve, 34 for red, 27 for aqua, and 23 for gray. Return ONLY the names of the two fastest samples as a JSON array, fastest first. No Markdown.",
+      "expected": [
+        "mauve",
+        "gray"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r28-note",
+      "prompt": "Log: The lamp came on at nine. The cell voltage fell when the resistor warmed. The operator paused after lunch. Copy exactly the sentence reporting a voltage change and its trigger. Include punctuation. Return only that sentence.",
+      "expected": "The cell voltage fell when the resistor warmed.",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r28-pair",
+      "prompt": "Bed A used clay with 3 mL of water, B used sand with 3 mL, and C used sand with 7 mL. Which two isolate the effect of water volume? Return ONLY their single-letter labels in alphabetical order as a JSON array.",
+      "expected": [
+        "B",
+        "C"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r28-net",
+      "prompt": "Before cleaning, four filters held 19, 28, 32 and 44 grams. After cleaning they held 12, 24, 26 and 35 grams. Output ONLY the four grams removed as a JSON array of integers, in filter order.",
+      "expected": [
+        7,
+        4,
+        6,
+        9
+      ],
+      "check": "json",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

@@ -1,0 +1,33 @@
+from pathlib import Path
+from statistics import mean
+import hashlib,json,shutil
+from spark_rsi.evolve import write_json
+r=Path(__file__).parent
+def read(p):return json.loads(Path(p).read_text())
+state=read(r/'api/decision.json')
+assert state['status']=='restored'
+def result(folder):
+    d=read(folder/'decision.json'); arms=[[read(folder/f'{n}-{kind}.json') for n in range(4)] for kind in ('baseline','candidate')]
+    rps=[16/sum(s['metrics']['elapsed_s'] for s in g) for g in arms]
+    def signature(sample):
+        assert not sample['faults'] and all(row['ok'] and row['finish_reason']=='stop' for row in sample['rows'])
+        return {row['id']:(row['engine']['token_sha'],row['usage'],row['text']) for row in sample['rows']}
+    for x,y in zip(*arms):assert signature(x)==signature(y)
+    return dict(goodput_rps=rps,total_ratio=rps[1]/rps[0],paired_mean=d.get('mean_gain'),paired=d.get('relative_gains'),accept=d['accept'])
+groups={s:result(r/'api'/s) for s in ('train','validation','test') if (r/'api'/s/'decision.json').exists()}
+groups['original']=result(r/'original-audit')
+assert read(r/'original-audit/protocol.json')['version']=='027'
+recommended='027' if state['recommended']=='candidate' else '023'
+if recommended=='027':
+    out=Path('domains/spark/patches/routed-gate-up')
+    if not out.exists():
+        shutil.copytree(r/'service',out)
+        shutil.copyfile('domains/spark/patches/grouped-gather-adaptive-draft/profile.json',out/'profile.json')
+    assert hashlib.sha256((out/'candidate.patch').read_bytes()).hexdigest()==read(r/'build/builds.json')['patch_sha256']
+for f in (r/'api',r/'original-audit'):
+    tx=read(f/'engine-transaction.json');h=read(f/'final-health.json')
+    assert tx['phase']=='restored' and h['health']['status']=='ok' and not h['health']['warming']
+    original=read('runs/spark-code-003/build/builds.json')['original']
+    assert all(h['nodes'][n]['lease_released'] and h['nodes'][n]['pid1_sha256']==original[role] for n,role in tx['nodes'])
+write_json(r/'result.json',dict(recommended=recommended,deployed='original',reports=groups))
+print(recommended,[(k,v['paired_mean'],v['total_ratio']) for k,v in groups.items()])

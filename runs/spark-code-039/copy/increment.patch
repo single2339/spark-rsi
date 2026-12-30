@@ -1,0 +1,75 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -220,7 +220,7 @@
+     off = 0;
+     for (groups) |g| {
+         const src = ws.out + off * ob;
+-        try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
++        if (g.out != src) try s.d.check(s.d.api.cuMemcpyDtoDAsync_v2(g.out, src, g.rows * ob, s.handle), "pack rows");
+         off += g.rows;
+     }
+ }
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -705,6 +705,7 @@
+         defer m.stream.synchronize() catch {};
+         const states = try m.gpa.alloc(Group, inputs.len);
+         defer m.gpa.free(states);
++        const flat = grouped_head and e.world == 2 and total <= m.ch.cap;
+         var routed: [max_streams]exl3_experts.RoutedRows = undefined;
+         for (inputs, states) |input, *state| {
+             const n = input.seq.len;
+@@ -724,7 +725,7 @@
+             ch.x = try arena.take(n * c.hidden * 2);
+             ch.pick = try arena.take(n * e.slots() * 4);
+             ch.wts = try arena.take(n * e.slots() * 4);
+-            ch.pm = try arena.take(n * c.hidden * 4);
++            if (!flat) ch.pm = try arena.take(n * c.hidden * 4);
+             ch.gm = try arena.take(n * e.world * c.hidden * 4);
+             ch.cidx = try arena.take(n * c.index_topk * 8);
+             if (ch.pool != 0) ch.pool = try arena.take(n * ch.pool_ms);
+@@ -750,6 +751,7 @@
+                 try prompt.gather(e, ch, ch.pa, ch.ga);
+                 try prompt.ffnMixes(e, ch, li);
+                 try prompt.routeMoe(e, ch, li);
++                if (flat) ch.pm = m.ch.pm + rows * c.hidden * @sizeOf(f32);
+                 routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
+                 rows += ch.n;
+             }
+@@ -759,17 +761,30 @@
+             } else {
+                 for (states) |*state| try prompt.applyMoe(e, &state.ch, li);
+             }
+-            {
+-                try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
+-                errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
++            if (flat) {
++                // The rank stride is the live layer row count, including any replay cut.
++                try e.comm.allGather(m.ch.pm, m.ch.gm, rows * c.hidden, .f32, e.s);
++                var offset: usize = 0;
+                 for (states) |*state| {
+                     const ch = &state.ch;
+-                    try prompt.gather(e, ch, ch.pm, ch.gm);
++                    const start = m.ch.gm + offset * c.hidden * @sizeOf(f32);
++                    try e.ops.copyRows(e.s, start, rows * c.hidden * 4, ch.gm, ch.n * c.hidden * 4, ch.n * c.hidden * 4, e.world);
++                    offset += ch.n;
+                 }
+-            }
+-            try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
++            } else {
++                {
++                    try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
++                    errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
++                    for (states) |*state| {
++                        const ch = &state.ch;
++                        try prompt.gather(e, ch, ch.pm, ch.gm);
++                    }
++                }
++                try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
++            }
+             for (states) |*state| prompt.endLayer(&state.ch);
+         }
++        if (flat) std.debug.print("{{\"rsi_flat\":\"copy\",\"group\":{d},\"layers\":{d}}}\n",.{inputs.len,c.layers});
+         const head_x = if (grouped_head) try arena.take(inputs.len * c.hidden * 2) else 0;
+         for (inputs, states, 0..) |input, *state, i| {
+             const ch = &state.ch;

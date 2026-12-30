@@ -1,0 +1,5 @@
+{
+  "stages": 3,
+  "min_blocks": 4,
+  "hypothesis": "Halving the mixed block's columns to 64 halves its per-thread result accumulators and doubles the column grid, which should reduce register pressure enough to allow more resident blocks; a 3-stage pipeline is chosen to keep per-output arithmetic unchanged while giving the narrower block enough in-flight work to hide latency. For the separate launch-bounds experiment on the 128-column kernel, min_blocks=4 is chosen to match the occupancy ceiling implied by the 123-register fixed16 variant (blocks_at_zero_dynamic_bytes=4) and the 1536-thread/SM limit, without asserting any measured speedup."
+}

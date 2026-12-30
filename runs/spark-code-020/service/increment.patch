@@ -1,0 +1,167 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -687,6 +687,8 @@
+ 
+     pub const FillInput = struct { slot: usize, base: usize, seq: []const i32 };
+ 
++    var packed_query_seen = std.atomic.Value(bool).init(false);
++
+     pub fn fillGroup(m: *Model, inputs: []const FillInput, logits: ?[]f32) !void {
+         const e = &m.eng;
+         const c = e.c;
+@@ -704,6 +706,12 @@
+         defer m.stream.synchronize() catch {};
+         const states = try m.gpa.alloc(Group, inputs.len);
+         defer m.gpa.free(states);
++        const group_x = try arena.take(total * c.hidden * 2);
++        var max_q: usize = 0;
++        for (e.w.layers) |layer| max_q = @max(max_q, layer.wq_a.n);
++        const group_q = try arena.take(total * max_q * 2);
++        const group_kv = try arena.take(total * c.head_dim * 2);
++        var offset: usize = 0;
+         var routed: [max_streams]exl3_experts.RoutedRows = undefined;
+         for (inputs, states) |input, *state| {
+             const n = input.seq.len;
+@@ -720,7 +728,8 @@
+             ch.pre_f = try arena.take(n * c.hc * 4);
+             ch.post = try arena.take(n * c.hc * 4);
+             ch.comb = try arena.take(n * c.hc * c.hc * 4);
+-            ch.x = try arena.take(n * c.hidden * 2);
++            ch.x = group_x + offset * c.hidden * 2;
++            offset += n;
+             ch.pick = try arena.take(n * e.slots() * 4);
+             ch.wts = try arena.take(n * e.slots() * 4);
+             ch.pm = try arena.take(n * c.hidden * 4);
+@@ -733,24 +742,53 @@
+         }
+         for (0..c.layers) |li| {
+             var rows: usize = 0;
+-            for (inputs, states, 0..) |input, *state, j| {
+-                const ch = &state.ch;
+-                const replay = input.seq.len -| c.window;
+-                if (li == c.layers / 2 and !try prompt.replayCut(e, ch, &state.view, &state.shared, li, replay, m.host_pos)) return error.BadChunk;
+-                if (e.w.layers[li].engram_wkv != null) {
+-                    const eh = if (m.eh) |*host| host else return error.NoEngramTables;
+-                    eh.ahead_ready = .{ false, false };
+-                    eh.ahead_err = null;
+-                    try prompt.engramApply(e, ch, eh, li, input.seq);
++            var first: usize = 0;
++
++            const qw = e.w.layers[li].wq_a.n;
++            while (first < states.len) {
++                var last = first + 1;
++                const cut = li == c.layers / 2;
++                var n = if (cut) @min(inputs[first].seq.len, c.window) else states[first].ch.n;
++                while (last < states.len and e.world == 2 and c.hidden == 5120) : (last += 1) {
++                    const more = if (cut) @min(inputs[last].seq.len, c.window) else states[last].ch.n;
++                    if (n + more > 128) break;
++                    n += more;
+                 }
+-                if (m.dr != null) if (std.mem.indexOfScalar(u16, c.dspark_taps.slice(), @intCast(li))) |tap| try prompt.tap(e, ch, tap);
+-                try prompt.attnMixes(e, ch, li);
+-                try prompt.attention(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);
+-                try prompt.gather(e, ch, ch.pa, ch.ga);
+-                try prompt.ffnMixes(e, ch, li);
+-                try prompt.routeMoe(e, ch, li);
+-                routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
+-                rows += ch.n;
++                var pos = rows;
++                for (inputs[first..last], states[first..last]) |input, *state| {
++                    const ch = &state.ch;
++                    const replay = input.seq.len -| c.window;
++                    if (li == c.layers / 2 and !try prompt.replayCut(e, ch, &state.view, &state.shared, li, replay, m.host_pos)) return error.BadChunk;
++                    ch.x = group_x + rows * c.hidden * 2;
++                    rows += ch.n;
++                    if (e.w.layers[li].engram_wkv != null) {
++                        const eh = if (m.eh) |*host| host else return error.NoEngramTables;
++                        eh.ahead_ready = .{ false, false };
++                        eh.ahead_err = null;
++                        try prompt.engramApply(e, ch, eh, li, input.seq);
++                    }
++                    if (m.dr != null) if (std.mem.indexOfScalar(u16, c.dspark_taps.slice(), @intCast(li))) |tap| try prompt.tap(e, ch, tap);
++                    try prompt.attnMixes(e, ch, li);
++                }
++                const combined = last > first + 1;
++                if (combined) {
++                    try prompt.projectShortInputs(e, &m.ch, li, n, states[first].ch.x, .{ .qa = group_q + pos * qw * 2, .kv = group_kv + pos * c.head_dim * 2 });
++                    if (!packed_query_seen.swap(true, .monotonic)) std.debug.print("dsv41 packed query streams={d} rows={d}\n", .{ last-first, n });
++                }
++                for (first..last) |j| {
++                    const input = inputs[j];
++                    const state = &states[j];
++                    const ch = &state.ch;
++                    const replay = input.seq.len -| c.window;
++                    const query: ?prompt.QueryView = if (combined) .{ .qa = group_q + pos * qw * 2, .kv = group_kv + pos * c.head_dim * 2 } else null;
++                    try prompt.attentionWithQuery(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2, query);
++                    try prompt.gather(e, ch, ch.pa, ch.ga);
++                    try prompt.ffnMixes(e, ch, li);
++                    try prompt.routeMoe(e, ch, li);
++                    routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };
++                    pos += ch.n;
++                }
++                first = last;
+             }
+             if (rows >= exl3_experts.exact_rows) {
+                 const ws: exl3_experts.RoutedRows = .{ .x = m.ch.x, .pick = m.ch.pick, .wts = m.ch.wts, .out = m.ch.pm, .rows = m.ch.cap };
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -747,7 +747,18 @@
+ /// attention_k: the partial pa [n, D] fp32 of this rank's heads; the chunk's keys go into the layer's window ring
+ /// (bf16 [window + RING_EXTRA, head_dim]). A compressed layer also attends to its kv source's latents the indexer picks
+ /// (a kv source first compresses the chunk into them). `floor`: no window key before this position.
++pub const QueryView = struct { qa: u64, kv: u64 };
++
++pub fn projectShortInputs(e: *const Engine, ch: *const Chunk, li: usize, rows: usize, x: u64, q: QueryView) !void {
++    const lay = e.w.layers[li];
++    try grouped(e, ch, rows, &.{ lay.wq_a, lay.wkv }, &.{ x, x }, &.{ e.c.hidden, e.c.hidden },
++        &.{ q.qa, q.kv }, &.{ lay.wq_a.n, e.c.head_dim }, &.{ .bf16, .bf16 });
++}
++
+ pub fn attention(e: *const Engine, ch: *Chunk, cs: *const Caches, sh: *Shared, li: usize, ring: u64, floor: usize, kv_done: bool) !void {
++    return attentionWithQuery(e, ch, cs, sh, li, ring, floor, kv_done, null);
++}
++pub fn attentionWithQuery(e: *const Engine, ch: *Chunk, cs: *const Caches, sh: *Shared, li: usize, ring: u64, floor: usize, kv_done: bool, prepared: ?QueryView) !void {
+     const lay = e.w.layers[li];
+     const c = e.c;
+     const n = ch.n;
+@@ -764,14 +775,15 @@
+     const below = floor > start -| (c.window - 1);
+     const ring_mode = n <= ring_extra and !(replay_floor and below);
+     const one_split = !ring_mode and n <= tri.decode_rows;
++    const q = prepared orelse QueryView{ .qa = ch.qa, .kv = ch.y };
+     // attn_in: wq_a and wkv of x, one prompt GEMM each, or one group up to 128 rows
+-    if (n > 128) {
+-        try mm(e, ch, lay.wq_a, ch.x, c.hidden, ch.qa, .bf16, lay.wq_a.n);
+-        try mm(e, ch, lay.wkv, ch.x, c.hidden, ch.y, .bf16, hd);
+-    } else {
+-        try grouped(e, ch, n, &.{ lay.wq_a, lay.wkv }, &.{ ch.x, ch.x }, &.{ c.hidden, c.hidden }, &.{ ch.qa, ch.y }, &.{ lay.wq_a.n, hd }, &.{ .bf16, .bf16 });
+-    }
+-    try tri_basic.rmsnorm(e.t, ch.qa, lay.wq_a.n, lay.q_norm, ch.qr, lay.wq_a.n, c.eps, n, lay.wq_a.n);
++    if (prepared == null) {
++        if (n > 128) {
++            try mm(e, ch, lay.wq_a, ch.x, c.hidden, q.qa, .bf16, lay.wq_a.n);
++            try mm(e, ch, lay.wkv, ch.x, c.hidden, q.kv, .bf16, hd);
++        } else try projectShortInputs(e, ch, li, n, ch.x, q);
++    }
++    try tri_basic.rmsnorm(e.t, q.qa, lay.wq_a.n, lay.q_norm, ch.qr, lay.wq_a.n, c.eps, n, lay.wq_a.n);
+     try mm(e, ch, lay.wq_b, ch.qr, lay.wq_a.n, ch.q, .bf16, hl * hd);
+     try tri_norm.ropeHeads(e.t, ch.q, rope.cos, rope.sin, ch.pos, rd, false, n, hl, hd);
+     // the window keys: the ring's last window - 1 positions before start, then this chunk's rows
+@@ -782,7 +794,7 @@
+         var slots: [ring_extra]i64 = undefined;
+         for (0..n) |j| slots[j] = @intCast((start + j) % ring_rows);
+         try upload(e, ch.rslot, &slots, n * 8);
+-        try tri_norm.kvNormRope(e.t, ch.y, lay.kv_norm, rope.cos, rope.sin, ch.pos, ring, ring_rows, ch.rslot, c.eps, true, rd, ch.wsrc, n, hd);
++        try tri_norm.kvNormRope(e.t, q.kv, lay.kv_norm, rope.cos, rope.sin, ch.pos, ring, ring_rows, ch.rslot, c.eps, true, rd, ch.wsrc, n, hd);
+     } else if (start > lo) {
+         // wsrc[:start - lo] = ring[arange(lo, start) % R]
+         var ridx: [256]i64 = undefined;
+@@ -796,7 +808,7 @@
+     try upload(e, ch.wlo, &lo64, 8);
+     const kv = ch.wsrc + (start - lo) * hd * 2;
+     // slots -1: the keys go to wsrc only (ring_mode is off); the ring is written after the attention
+-    if (!ring_mode) try tri_norm.kvNormRope(e.t, ch.y, lay.kv_norm, rope.cos, rope.sin, ch.pos, ring, ring_rows, ch.neg, c.eps, true, rd, kv, n, hd);
++    if (!ring_mode) try tri_norm.kvNormRope(e.t, q.kv, lay.kv_norm, rope.cos, rope.sin, ch.pos, ring, ring_rows, ch.neg, c.eps, true, rd, kv, n, hd);
+     var comp: tri_attn.Comp = .none;
+     var n_idx: usize = 0;
+     var padded = false;

@@ -1,0 +1,73 @@
+{
+  "reference": "original",
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "split": "test",
+  "repeats": 5,
+  "tasks": [
+    {
+      "id": "t14-ints",
+      "prompt": "List all integers from 412 through 432 inclusive in ascending order. Return only the comma-separated numbers.",
+      "expected": [
+        412,
+        413,
+        414,
+        415,
+        416,
+        417,
+        418,
+        419,
+        420,
+        421,
+        422,
+        423,
+        424,
+        425,
+        426,
+        427,
+        428,
+        429,
+        430,
+        431,
+        432
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "t14-line",
+      "prompt": "Repeat the following field observation exactly, with no introduction. After the storm, both observers measured the depth at the south pier and checked the reading against the marks on the wooden post.",
+      "expected": "After the storm, both observers measured the depth at the south pier and checked the reading against the marks on the wooden post.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t14-tag",
+      "prompt": "Three test records refer to vessels PN-21, DB-64, and CR-37, in that order. Output only the identifier of the third vessel.",
+      "expected": "CR-37",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "t14-long",
+      "prompt": "Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. Each inspection included a check of the reference line on the sensor. At the final station the recorded values were 529, 718, 632 and 875. Return these four values in descending order. Output only comma-separated numbers.",
+      "expected": [
+        875,
+        718,
+        632,
+        529
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    }
+  ]
+}

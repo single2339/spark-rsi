@@ -1,0 +1,56 @@
+{
+  "version": "026",
+  "eligible": false,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r26-yield",
+      "prompt": "Measured yields were 42 for amber, 38 for lime, 49 for lilac, and 41 for cyan. Return ONLY the names of the two highest-yield samples in descending yield order as a JSON array. No Markdown.",
+      "expected": [
+        "lilac",
+        "amber"
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    },
+    {
+      "id": "r26-evidence",
+      "prompt": "Notebook: The blower started in the morning. The temperature dropped when the screen opened. Sampling stopped at noon. Copy exactly the full sentence reporting a temperature change. Include punctuation and return only that sentence.",
+      "expected": "The temperature dropped when the screen opened.",
+      "max_tokens": 128,
+      "check": "exact"
+    },
+    {
+      "id": "r26-control",
+      "prompt": "Tray A used sand at 3 C, tray B used clay at 3 C, and tray C used clay at 9 C. Which two trays isolate the effect of temperature? Return ONLY a JSON array of their single-letter labels in alphabetical order. No explanation.",
+      "expected": [
+        "B",
+        "C"
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    },
+    {
+      "id": "r26-delta",
+      "prompt": "Baseline counts were 4, 9 and 16. Follow-up counts were 6, 13 and 23. Return ONLY a JSON array of the three increases in the same order. No calculations or Markdown.",
+      "expected": [
+        2,
+        4,
+        7
+      ],
+      "max_tokens": 128,
+      "check": "json"
+    }
+  ],
+  "repeats": 4
+}

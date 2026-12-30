@@ -1,0 +1,6 @@
+{
+  "layout": "EXL3 packed: [Ktile][Ntile][trellis_word]; native CTA consumes 4 adjacent N16 tiles (n16 group g = nt0..nt0+3), each with its own Ktile stride NTILES*TW words",
+  "loader": "per-warp: tp = T + (dk*NTILES + nt0 + dn)*TW + lane; dk=(warp>>2)*MMA_DEC_, dn=warp&3",
+  "falsification": "control = recompiled unchanged addressing (bit-identical output, same pack time/mem); treatment = grouped-K addressing; shipped = stock kernel; reject if any output bit differs from control or if FIFO-four goodput/SLO regresses",
+  "service": "decode path unchanged; only address arithmetic differs, so service decode compatibility is preserved iff control==shipped bitwise"
+}

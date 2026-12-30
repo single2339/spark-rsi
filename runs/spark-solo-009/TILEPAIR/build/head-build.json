@@ -1,0 +1,6 @@
+{
+  "host": "nash@spark-8a95.local",
+  "image": "sha256:d33f9f65dbecb7055d797b0f75ed508409be8044e2823da38042c79c718b40ce",
+  "binary": "a243fbe7a4b784a8f17c083fb719d34023c49f7e7d22ea05eb88808a3628de11",
+  "source_patch": "248f7b3a7c479da0d4987849fe869106cd843592dd55b7d9404fa6729ea4a727"
+}

@@ -1,0 +1,58 @@
+{
+  "eligible": false,
+  "reason": "Frozen candidate after preceding gate failure",
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "arms": {
+    "parent": {
+      "head": "f2ed30a1507198d360b7de6503c85d2ff79c3c2cbb0c4c699febcbc74591e377",
+      "worker": "acfbefad031d1157f75a7047a961ad9815615898df319f30ba01c6c9c5a31a7f"
+    },
+    "candidate": {
+      "head": "33ada08b0a7f84a8bb6642af3be52ceaf7c48b0ea5d3fb8174813010b4b17b50",
+      "worker": "b8b278ffc12e1cc09e5c39f33e753a93d92f5e5a521e2f809892a37379a55921"
+    }
+  },
+  "tasks": [
+    {
+      "id": "r31-yield",
+      "prompt": "Batch J produced 14 g from 20 g of feedstock. Batch K produced 18 g from 24 g. Return only a JSON array of the two percentage yields in order, as whole numbers.",
+      "expected": [
+        70,
+        75
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r31-seal",
+      "prompt": "The experiment log reads: The inlet was opened. The seal remained intact. The hose was removed. Copy exactly the sentence about the seal, including punctuation.",
+      "expected": "The seal remained intact.",
+      "check": "exact",
+      "max_tokens": 128
+    },
+    {
+      "id": "r31-arrival",
+      "prompt": "Sensors X, Y and Z triggered at 12, 9 and 15 seconds, respectively. Return only a JSON array of their labels in chronological order.",
+      "expected": [
+        "Y",
+        "X",
+        "Z"
+      ],
+      "check": "json",
+      "max_tokens": 128
+    },
+    {
+      "id": "r31-mineral",
+      "prompt": "Mineral notes: sample D contained quartz, sample E contained calcite, and sample F contained mica. Which mineral occurred in sample E? Return only the lowercase mineral name.",
+      "expected": "calcite",
+      "check": "exact",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

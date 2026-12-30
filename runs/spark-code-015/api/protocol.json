@@ -1,0 +1,293 @@
+{
+  "config": {
+    "hosts": [
+      "nash@spark-8a95.local",
+      "nash@spark-a0d6.local"
+    ],
+    "endpoint": "http://192.168.0.35:18891",
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "engine": "tensorfold-native 1.0.2, existing TP=2 service",
+    "timeout_s": 60,
+    "engine_start_timeout_s": 600,
+    "min_available_gib": 3.5,
+    "minimum_gain": 0.0,
+    "slo": {
+      "ttft_s": 15,
+      "e2e_s": 30
+    },
+    "baseline_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    },
+    "engine_client_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    }
+  },
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "candidate_profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": {
+    "train": [
+      {
+        "id": "engine-train-sequence",
+        "prompt": "Output only the integers from 201 through 224 inclusive in increasing order, separated by commas. No explanation.",
+        "max_tokens": 192,
+        "check": "numbers",
+        "expected": [
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224
+        ]
+      },
+      {
+        "id": "engine-train-copy",
+        "prompt": "Copy the following words exactly as one space-separated line. Do not add punctuation or explanation.\namber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc",
+        "max_tokens": 192,
+        "check": "exact",
+        "expected": "amber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc"
+      },
+      {
+        "id": "engine-train-squares",
+        "prompt": "Return only a JSON array containing the squares of integers 1 through 12 in increasing input order. No markdown.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          1,
+          4,
+          9,
+          16,
+          25,
+          36,
+          49,
+          64,
+          81,
+          100,
+          121,
+          144
+        ]
+      },
+      {
+        "id": "engine-train-extract",
+        "prompt": "Experiment note 1: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 2: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 3: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 4: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 5: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 6: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 7: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 8: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 9: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 10: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 11: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 12: keep model weights fixed and compare engine execution with a fixed request workload.\nThe measurements are: device A=17, B=23, C=19, D=31, E=29, F=37, G=41, H=43, I=47, J=53, K=59, L=61. Return only a JSON array of these measurement values in device order A through L. No explanation.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          17,
+          23,
+          19,
+          31,
+          29,
+          37,
+          41,
+          43,
+          47,
+          53,
+          59,
+          61
+        ]
+      }
+    ],
+    "smoke": [
+      {
+        "id": "engine-smoke-01",
+        "prompt": "Reply with exactly ENGINE_READY and nothing else.",
+        "max_tokens": 16,
+        "check": "exact",
+        "expected": "ENGINE_READY"
+      }
+    ],
+    "regression": [
+      {
+        "id": "q15-label",
+        "prompt": "The blank was stored in BN-482, the sample in LK-723, and the control in PG-506. Return only the control code.",
+        "expected": "PG-506",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "q15-range",
+        "prompt": "List all even integers from 682 through 704 inclusive. Use only the numbers in ascending order separated by commas.",
+        "expected": [
+          682,
+          684,
+          686,
+          688,
+          690,
+          692,
+          694,
+          696,
+          698,
+          700,
+          702,
+          704
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "q15-copy",
+        "prompt": "Transcribe exactly the text after the colon: The technician lowered the sensor and closed the cover.",
+        "expected": "The technician lowered the sensor and closed the cover.",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "q15-rank",
+        "prompt": "The indices are 363, 291 and 427. Return them in descending order. Output comma-separated numbers only.",
+        "expected": [
+          427,
+          363,
+          291
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ],
+    "validation": [
+      {
+        "id": "v15-odds",
+        "prompt": "Report the odd integers from 273 through 313 inclusive in increasing order. Return only comma-separated numbers.",
+        "expected": [
+          273,
+          275,
+          277,
+          279,
+          281,
+          283,
+          285,
+          287,
+          289,
+          291,
+          293,
+          295,
+          297,
+          299,
+          301,
+          303,
+          305,
+          307,
+          309,
+          311,
+          313
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "v15-quote",
+        "prompt": "Transcribe this note exactly, without any introduction: The analyst checked the pressure at each port before opening the return valve and recording the time in the log.",
+        "expected": "The analyst checked the pressure at each port before opening the return valve and recording the time in the log.",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "v15-order",
+        "prompt": "Four volume readings arrived in the order 627, 494, 765, 583. Sort all four in ascending order. Return only comma-separated values.",
+        "expected": [
+          494,
+          583,
+          627,
+          765
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "v15-long",
+        "prompt": "Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. Every survey ended with a visual inspection of the sample chamber. The chamber used during the final survey was XH-391. The backup chamber was WY-825. Return only the code of the chamber actually used.",
+        "expected": "XH-391",
+        "check": "exact",
+        "max_tokens": 192
+      }
+    ],
+    "test": [
+      {
+        "id": "t15-series",
+        "prompt": "List the even integers from 318 through 360 inclusive, smallest first. Return only comma-separated integers.",
+        "expected": [
+          318,
+          320,
+          322,
+          324,
+          326,
+          328,
+          330,
+          332,
+          334,
+          336,
+          338,
+          340,
+          342,
+          344,
+          346,
+          348,
+          350,
+          352,
+          354,
+          356,
+          358,
+          360
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "t15-note",
+        "prompt": "Copy the following sentence exactly and return nothing else. The sampling team moved the gauge to the upstream station, marked the location on the map, and measured the flow before noon.",
+        "expected": "The sampling team moved the gauge to the upstream station, marked the location on the map, and measured the flow before noon.",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "t15-code",
+        "prompt": "The working calibrator is DF-58, the spare is JT-24, and the discarded one is XL-76. Return only the code for the spare.",
+        "expected": "JT-24",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "t15-long",
+        "prompt": "The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. The surveyor checked the reference marks before each pressure reading. Four readings from the last inspection were 492, 864, 713 and 658. Return these values largest first. Output comma-separated numbers only.",
+        "expected": [
+          864,
+          713,
+          658,
+          492
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ]
+  },
+  "repeats": 5
+}

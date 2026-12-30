@@ -1,0 +1,50 @@
+--- a/zig/kernels/cuda/experts_prefill.cu
++++ b/zig/kernels/cuda/experts_prefill.cu
+@@ -641,3 +641,8 @@
+ 
+ }
+ #endif
++
++extern "C" __global__ void tf_draft_logit_scale(float* logits, int cols) {
++    const int col = blockIdx.x * blockDim.x + threadIdx.x;
++    if (col < cols) logits[col] *= 0.833333333f;
++}
+--- a/zig/src/families/dsv41/draft.zig
++++ b/zig/src/families/dsv41/draft.zig
+@@ -584,6 +584,15 @@
+         // the Markov loop: out [N, steps + 1], each stream's last token first
+         const ts = steps + 1;
+         var g: MarkovGather = .{ .e = e, .dst = dr.mg };
++        if (N == 1 and n == 3 and e.world == 2 and e.two == null and dr.graphs == null and e.ex.solo_module != null) {
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo FIRST\n", .{});
++            const cols = dr.mk.n_cols * 1;
++            var args: cuda.Args = .{};
++            args.add(dr.local);
++            args.add(@as(c_int, @intCast(cols)));
++            try cuda.launch.launch(e.ex.draft_scale, .{ .grid = .{ .x = @intCast((cols+255)/256) }, .block = .{ .x = 256 } }, e.s, &args);
++        }
+         try dr.mk.steps(t, dr.local, dr.out, ts, N, n, steps, dr.msc, .{ .ctx = &g, .run = MarkovGather.run });
+         try Probe.check(probe, .markov, S, dr.out);
+         // the confidence head: [xc (fp32), the embedding rows the steps read (fp32)] @ conf^T, a stream's first steps rows
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -52,6 +52,7 @@
+ pub const Kernels = struct {
+     solo_module: ?cuda.Module = null,
+     solo_gate: cuda.Function = undefined,
++    draft_scale: cuda.Function = undefined,
+     base: cuda.Module,
+     cb: cuda.Module,
+     group_count: cuda.Function,
+@@ -121,6 +122,10 @@
+                 module.unload();
+                 return k;
+             };
++            k.draft_scale = module.function("tf_draft_logit_scale") catch {
++                module.unload();
++                return k;
++            };
+             k.solo_module = module;
+         }
+         return k;

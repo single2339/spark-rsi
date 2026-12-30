@@ -1,0 +1,49 @@
+{
+  "order": [
+    [
+      "original",
+      "035",
+      "stride",
+      "copy"
+    ],
+    [
+      "035",
+      "copy",
+      "original",
+      "stride"
+    ],
+    [
+      "copy",
+      "stride",
+      "035",
+      "original"
+    ],
+    [
+      "stride",
+      "original",
+      "copy",
+      "035"
+    ]
+  ],
+  "splits": [
+    "test"
+  ],
+  "arms": {
+    "035": {
+      "head": "0d4aa3d34bb5e49e64dfa377be04f81623d34a492d1621dda795d24a8dc25a20",
+      "worker": "05ddc7235e27749870cb4300f52dbda8eef799e008586dd9de51fa56fd056a8c"
+    },
+    "original": {
+      "head": "11392d159da0991526add0926e95324bfd45d322523cd0d7972d95ebde17955d",
+      "worker": "a9b9652f250fa9d087d81a6b084bc39db4441e991e4031ed9346b63b5defc245"
+    },
+    "stride": {
+      "head": "67b00f0fdc084d1fed0a983da63e446be85ce50943d5963ca05bdbe2589b47cd",
+      "worker": "e293e794f5fe65f34c288921a9b4a376bc81e899c78530d8cf79c5e4bbe75b4e"
+    },
+    "copy": {
+      "head": "d6aadc9688d66892dfde8f2253ce4c5a1eb651952d5c1a31cce476d6843f5db1",
+      "worker": "7d9bd9dc3a431892cb1cfd257ed56e3ec6cd15aa1a07af98878a9b0db79116e7"
+    }
+  }
+}

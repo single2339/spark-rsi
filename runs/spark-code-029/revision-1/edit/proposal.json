@@ -1,0 +1,7 @@
+{
+  "file": "zig/src/families/dsv41/lanes.zig",
+  "phase": "stop-bounded-drafts",
+  "source_sha256": "ed7c797d172889b818585414fd7a95ecffdd58da8fe26d45d64bf10db96453c5",
+  "patch_sha256": "70287e2a2a9ad44c223e9ffa2a8147e3e85bc8768095b96f83f394e8be0e3731",
+  "hypothesis": "Truncate the draft chain at the first EOS row (inclusive) so post-EOS rows cannot be issued, while preserving the EOS row itself for target verification. Only apply when the stream is greedy, ungated, and has no queued forced tokens; otherwise return null to keep prior behavior."
+}

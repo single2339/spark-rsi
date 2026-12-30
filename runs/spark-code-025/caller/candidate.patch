@@ -1,0 +1,27 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -754,6 +754,12 @@
+                 rows += ch.n;
+             }
+             if (rows >= exl3_experts.exact_rows) {
++                // Keep each FP32 partial in the packed output until its NCCL gather.
++                var offset: usize = 0;
++                for (routed[0..inputs.len]) |*group| {
++                    group.out = m.ch.pm + offset * c.hidden * @sizeOf(f32);
++                    offset += group.rows;
++                }
+                 const ws: exl3_experts.RoutedRows = .{ .x = m.ch.x, .pick = m.ch.pick, .wts = m.ch.wts, .out = m.ch.pm, .rows = m.ch.cap };
+                 try exl3_experts.promptBatch(e.ex, e.s, e.w.layers[li].experts, m.ch.xs, ws, routed[0..inputs.len], c.swiglu_limit);
+             } else {
+@@ -762,9 +768,9 @@
+             {
+                 try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
+                 errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
+-                for (states) |*state| {
++                for (states, routed[0..inputs.len]) |*state, group| {
+                     const ch = &state.ch;
+-                    try prompt.gather(e, ch, ch.pm, ch.gm);
++                    try prompt.gather(e, ch, group.out, ch.gm);
+                 }
+             }
+             try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");

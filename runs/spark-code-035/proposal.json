@@ -1,0 +1,8 @@
+{
+  "mechanism": "collapse last hidden row per real prompt; joint projection via native EXL3 head; rank-local vocab gather in rank order; preserve independent KV and DSpark absorption",
+  "change": "ordinary service patch for 023 on two Spark TP2, groups of 2-4 greedy text requests",
+  "reject": "rollback on any failure; wrong proposal rejected at 2",
+  "fivefold": "not demonstrated — training shows 1 vs 16 bit-exact variants and 16-row oracle gain, but no fivefold evidence",
+  "verify": "all ordinary native output tokens; compare train/validation/fresh independent service goodput",
+  "at_most": 120
+}

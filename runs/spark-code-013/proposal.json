@@ -1,0 +1,4 @@
+{
+  "stages": 3,
+  "hypothesis": "A 3-stage cp.async pipeline with 32 active member rows per block, 4 warps, and 128 columns should best balance shared-memory footprint and latency hiding for the EXL3 gate/up projection on GB10; 16 rows likely underutilizes the cooperative loader while 4 stages risks occupancy loss, and preserving the original FP32 chain and split sums exactly keeps numerical behavior identical to the 64-row kernel for a fair diagnostic comparison."
+}

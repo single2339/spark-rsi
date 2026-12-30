@@ -1,0 +1,20 @@
+--- a/zig/src/core/lanes/engine.zig
++++ b/zig/src/core/lanes/engine.zig
+@@ -471,10 +471,15 @@
+             }
+             asked = &one;
+         } else if (requests.len == 1) {
++            const cap: u32 = if (e.cfg.solo_draft_cap == 3 and requests[0].follow.len >= 3) 5 else e.cfg.solo_draft_cap;
+             if (e.alone and !requests[0].early and requests[0].lanes == null and
+-                e.cfg.solo_draft_cap != 0 and requests[0].depth > e.cfg.solo_draft_cap) {
++                e.cfg.solo_draft_cap != 0 and requests[0].depth > cap) {
+                 one[0] = requests[0];
+-                one[0].depth = e.cfg.solo_draft_cap;
++                one[0].depth = cap;
++                if (cap == 5) {
++                    const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++        if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic)) std.debug.print("rsi solo ADAPT5\n", .{});
++                }
+                 asked = &one;
+                 const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
+                 if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true,.monotonic))

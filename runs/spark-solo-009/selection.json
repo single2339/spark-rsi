@@ -1,0 +1,54 @@
+{
+  "selected": "TILEPAIR",
+  "development": {
+    "solo-006": {
+      "http_tps": 56.972044124349466,
+      "e2e": 54.01863871840191,
+      "quality": true,
+      "gate_ms": {
+        "head": 9.7641,
+        "worker": 9.7357
+      },
+      "verify_ms": 30.21808022378717,
+      "forward_ms": 29.91753851799687,
+      "per_round": 1.9280125195618154
+    },
+    "REGLOAD": {
+      "http_tps": 55.507043053260574,
+      "e2e": 52.69552876743499,
+      "quality": true,
+      "gate_ms": {
+        "head": 11.1304,
+        "worker": 11.0865
+      },
+      "verify_ms": 31.343492639498432,
+      "forward_ms": 31.043903460815045,
+      "per_round": 1.9310344827586208
+    },
+    "VECTORZ": {
+      "http_tps": 57.57210483624595,
+      "e2e": 54.5459375824756,
+      "quality": true,
+      "gate_ms": {
+        "head": 9.7488,
+        "worker": 9.7187
+      },
+      "verify_ms": 30.12600342633229,
+      "forward_ms": 29.822310771159877,
+      "per_round": 1.9310344827586208
+    },
+    "TILEPAIR": {
+      "http_tps": 57.63486642272942,
+      "e2e": 54.569121117697,
+      "quality": true,
+      "gate_ms": {
+        "head": 9.7558,
+        "worker": 9.7565
+      },
+      "verify_ms": 30.396399829153605,
+      "forward_ms": 30.090700208463947,
+      "per_round": 1.9310344827586208
+    }
+  },
+  "gate": "highest development HTTP decode speed among token-exact source candidates"
+}

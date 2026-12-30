@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "split_grouped_prefill",
+  "file": "zig/src/core/lane_host.zig",
+  "source_sha256": "5c81972f8f34011964969be55d4863af0d0b062c752933c4fa29efcf77c50c96",
+  "hypothesis": "Coalesce a small burst of 1-3 queued short text jobs with a single 4ms sleep when no jobs are admitted and multiple lanes are free, so the prefill_group can batch them together instead of admitting them one at a time."
+}

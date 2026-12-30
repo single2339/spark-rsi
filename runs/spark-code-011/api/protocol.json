@@ -1,0 +1,293 @@
+{
+  "config": {
+    "hosts": [
+      "nash@spark-8a95.local",
+      "nash@spark-a0d6.local"
+    ],
+    "endpoint": "http://192.168.0.35:18891",
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "engine": "tensorfold-native 1.0.2, existing TP=2 service",
+    "timeout_s": 60,
+    "engine_start_timeout_s": 600,
+    "min_available_gib": 3.5,
+    "minimum_gain": 0.0,
+    "slo": {
+      "ttft_s": 15,
+      "e2e_s": 30
+    },
+    "baseline_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    },
+    "engine_client_policy": {
+      "max_inflight": 4,
+      "order": "fifo"
+    }
+  },
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "candidate_profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": {
+    "smoke": [
+      {
+        "id": "engine-smoke-01",
+        "prompt": "Reply with exactly ENGINE_READY and nothing else.",
+        "max_tokens": 16,
+        "check": "exact",
+        "expected": "ENGINE_READY"
+      }
+    ],
+    "train": [
+      {
+        "id": "engine-train-sequence",
+        "prompt": "Output only the integers from 201 through 224 inclusive in increasing order, separated by commas. No explanation.",
+        "max_tokens": 192,
+        "check": "numbers",
+        "expected": [
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215,
+          216,
+          217,
+          218,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224
+        ]
+      },
+      {
+        "id": "engine-train-copy",
+        "prompt": "Copy the following words exactly as one space-separated line. Do not add punctuation or explanation.\namber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc",
+        "max_tokens": 192,
+        "check": "exact",
+        "expected": "amber birch coral delta elm frost grove harbor ivory jade kelp linen maple north olive pearl quartz river silver thyme umber violet willow xenon yellow zinc"
+      },
+      {
+        "id": "engine-train-squares",
+        "prompt": "Return only a JSON array containing the squares of integers 1 through 12 in increasing input order. No markdown.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          1,
+          4,
+          9,
+          16,
+          25,
+          36,
+          49,
+          64,
+          81,
+          100,
+          121,
+          144
+        ]
+      },
+      {
+        "id": "engine-train-extract",
+        "prompt": "Experiment note 1: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 2: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 3: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 4: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 5: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 6: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 7: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 8: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 9: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 10: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 11: keep model weights fixed and compare engine execution with a fixed request workload.\nExperiment note 12: keep model weights fixed and compare engine execution with a fixed request workload.\nThe measurements are: device A=17, B=23, C=19, D=31, E=29, F=37, G=41, H=43, I=47, J=53, K=59, L=61. Return only a JSON array of these measurement values in device order A through L. No explanation.",
+        "max_tokens": 192,
+        "check": "json",
+        "expected": [
+          17,
+          23,
+          19,
+          31,
+          29,
+          37,
+          41,
+          43,
+          47,
+          53,
+          59,
+          61
+        ]
+      }
+    ],
+    "validation": [
+      {
+        "id": "v11-seq",
+        "prompt": "List the even integers from 436 to 468 inclusive. Use ascending order, separate by commas, and output only numbers.",
+        "expected": [
+          436,
+          438,
+          440,
+          442,
+          444,
+          446,
+          448,
+          450,
+          452,
+          454,
+          456,
+          458,
+          460,
+          462,
+          464,
+          466,
+          468
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "v11-sort",
+        "prompt": "The vessel temperatures in kelvin were 381, 299, and 312. Sort the temperatures from coldest to hottest. Respond with comma-separated numbers.",
+        "expected": [
+          299,
+          312,
+          381
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "v11-code",
+        "prompt": "Three expeditions were labeled AB-27, KM-56 and FN-31 in launch order. Output only the label of the last expedition.",
+        "expected": "FN-31",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "v11-read",
+        "prompt": "The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The technician used the same instrument at each checkpoint. The last four readings were 571, 433, 621 and 592. Return those four values in the recorded order. Output numbers only.",
+        "expected": [
+          571,
+          433,
+          621,
+          592
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ],
+    "test": [
+      {
+        "id": "t9-odd",
+        "prompt": "List the odd integers from 345 through 371 inclusive in ascending order. Give only the numbers separated by commas.",
+        "expected": [
+          345,
+          347,
+          349,
+          351,
+          353,
+          355,
+          357,
+          359,
+          361,
+          363,
+          365,
+          367,
+          369,
+          371
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "t9-contrasts",
+        "prompt": "The blue cohort contains 19 subjects and the green cohort contains 24. Return the group sizes in green then blue order. Output only comma-separated numbers.",
+        "expected": [
+          24,
+          19
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "t9-id",
+        "prompt": "For a repeat measurement the specimen key is CJ-817 and the protocol key is GG-349. Return only the protocol key.",
+        "expected": "GG-349",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "t9-four",
+        "prompt": "Sensor values recorded from north to south are 42, 64, 38, 57. Return those four values from south to north. Output only numbers separated by commas.",
+        "expected": [
+          57,
+          38,
+          64,
+          42
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ],
+    "regression": [
+      {
+        "id": "q11-code",
+        "prompt": "The rig number is VQ-785 and the bench number is HW-016. Return only the rig number.",
+        "expected": "VQ-785",
+        "check": "exact",
+        "max_tokens": 192
+      },
+      {
+        "id": "q11-seq",
+        "prompt": "List the odd integers from 351 to 375 inclusive in ascending order. Output only comma-separated numbers.",
+        "expected": [
+          351,
+          353,
+          355,
+          357,
+          359,
+          361,
+          363,
+          365,
+          367,
+          369,
+          371,
+          373,
+          375
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "q11-mass",
+        "prompt": "Three readings were 417, 307 and 289. Output them from smallest to largest, separated by commas.",
+        "expected": [
+          289,
+          307,
+          417
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      },
+      {
+        "id": "q11-log",
+        "prompt": "These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. These observations were logged before the final control reading. The final control readings were 686, 471 and 425. Copy the three final values in order, separated by commas.",
+        "expected": [
+          686,
+          471,
+          425
+        ],
+        "check": "numbers",
+        "max_tokens": 192
+      }
+    ]
+  },
+  "repeats": 5
+}

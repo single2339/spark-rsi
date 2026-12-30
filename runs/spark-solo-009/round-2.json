@@ -1,0 +1,5 @@
+{
+  "candidate": "VECTORZ",
+  "rationale": "Vectorized FP32 partial loads cut gate epilogue latency while preserving exact split arithmetic.",
+  "failure_condition": "Aligned vector loads unavailable or split-order arithmetic changes token IDs."
+}

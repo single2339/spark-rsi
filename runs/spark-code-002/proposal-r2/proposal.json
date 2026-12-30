@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "expert_gate_up",
+  "file": "zig/src/families/dsv41/exl3_experts.zig",
+  "source_sha256": "e589a15683ea4d471d9af281e846a2c2ff4626b273ad7f7ba7916aff5d7b0caf",
+  "hypothesis": "In the TP2 decode window each row routes to six picked experts plus one shared expert, so the number of distinct expert places is bounded by r*(slots-1)+1 rather than r*slots; tightening maxu reduces the gate_up and down grid x-dimension (and prep shared memory) for the known D=5120,I=1152,e=385,slots=7 shape, cutting wasted GPU work on empty places."
+}

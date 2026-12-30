@@ -1,0 +1,12 @@
+{
+  "parent": "023",
+  "proposal": {
+    "decision": "Reject DraftExpert and restricted-expert drafting; extend the verified adaptive multi-token draft instead.",
+    "mechanism": "Measure per-wave marginal gain of one extra adaptive draft token on parent 023, reusing unchanged target verification and discarding only rejected-token scratch KV.",
+    "causal_inputs": "Held prefix KV/hidden states from verified tokens, committed routing history, and already-prefilled prompt tokens; no ground truth, future routes, or prior answers.",
+    "first_measurement": "Paired latency and acceptance on the four-request prompt: added draft token cost plus target verify vs 658 ms prefill, checking total under 349 ms.",
+    "reject_if": "Reject if two-pass cost exceeds single-pass target despite high acceptance, or if discarded scratch KV forces re-prefill that erases gain."
+  },
+  "change": "DSv4.1 width-8 head only. In a shared wave offer up to one extra native draft beyond the previous grant plus two. Preserve the adaptive allocator, copy/forced paths, context bounds, and target budget. Check real draft depth and verification rounds on token-identical traces. Compare natural API completions on four alternating pairs against parent and audit frozen independent set against deployment.",
+  "minimum_paired_gain": 0
+}

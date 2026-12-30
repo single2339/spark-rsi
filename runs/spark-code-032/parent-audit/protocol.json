@@ -1,0 +1,58 @@
+{
+  "eligible": false,
+  "reason": "Frozen candidate after preceding gate failure",
+  "profile": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "arms": {
+    "parent": {
+      "head": "f2ed30a1507198d360b7de6503c85d2ff79c3c2cbb0c4c699febcbc74591e377",
+      "worker": "acfbefad031d1157f75a7047a961ad9815615898df319f30ba01c6c9c5a31a7f"
+    },
+    "candidate": {
+      "head": "cfd76462b33752b835d9984a6dcc998c7a98b3540d40587983b59584d0eac81d",
+      "worker": "e976a39851aa3f4418353a00be113c6e75199afaa0925b643cc0d7d3c6bd4d48"
+    }
+  },
+  "tasks": [
+    {
+      "id": "r32-phases",
+      "prompt": "The notebook says: The pump was primed. The sample turned violet. The bath was drained. Copy exactly the sentence about the sample, including punctuation.",
+      "check": "exact",
+      "expected": "The sample turned violet.",
+      "max_tokens": 128
+    },
+    {
+      "id": "r32-vents",
+      "prompt": "Four vents A, B, C and D have recorded flows 22, 15, 39 and 26. Return only a JSON array of the two vent labels with the smallest flows, smaller first.",
+      "check": "json",
+      "expected": [
+        "B",
+        "A"
+      ],
+      "max_tokens": 128
+    },
+    {
+      "id": "r32-depth",
+      "prompt": "The depths recorded in three wells changed from 30 to 26, 22 to 19, and 34 to 29 cm. Return only a JSON array of the three decreases, in order.",
+      "check": "json",
+      "expected": [
+        4,
+        3,
+        5
+      ],
+      "max_tokens": 128
+    },
+    {
+      "id": "r32-tag",
+      "prompt": "Protocol log: vial 1 had a green tag, vial 2 had a black tag, and vial 3 had an orange tag. What colour was the tag on vial 2? Return only the lowercase colour word.",
+      "check": "exact",
+      "expected": "black",
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

@@ -1,0 +1,6 @@
+{
+  "file": "zig/src/families/dsv41/model.zig",
+  "source_sha256": "50db938806b4d9d8d796ddc9795770695ed802bee3ae184e17846b613356d821",
+  "phase": "direct-expert-output",
+  "hypothesis": "The post-prompt FP32 output scatter in promptBatch is redundant when a caller can consume the packed workspace slice directly; skipping the D2D copy when the destination already equals the packed source address removes one copy per group without changing kernels, launch configs, or math order."
+}

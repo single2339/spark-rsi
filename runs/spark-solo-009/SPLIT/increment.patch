@@ -1,0 +1,89 @@
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -238,6 +238,7 @@
+ /// Where rank 0's backend calls spend their time (ns, summed; --profile): a round's frame to rank 1, its forward
+ /// and absorb (synchronized apart), the logits' copy to the host and the draws; the drafter passes; the prefills.
+ pub const Profile = struct {
++    last_verify_ns: u64 = 0,
+     send: u64 = 0,
+     enqueue: u64 = 0,
+     forward: u64 = 0,
+@@ -710,6 +711,7 @@
+ 
+     fn verifyFnImpl(ptr: *anyopaque, windows: []const be.Window, out: []be.Verified) anyerror!void {
+         const self = of(ptr);
++        const verify_start = if (self.prof != null) self.m.now() else 0;
+         const m = self.m;
+         const gpa = self.gpa;
+         if (windows.len > max_streams) return error.WindowTooWide;
+@@ -756,6 +758,7 @@
+         const logits: []const f32 = if (greedy) &.{} else try m.roundLogits(rows.ids.len);
+         const t3 = m.now();
+         defer if (self.prof) |*p| {
++            p.last_verify_ns = m.now() - verify_start;
+             p.send += t1 - t0;
+             p.enqueue += m.t_enqueue;
+             p.forward += m.t_forward;
+--- a/zig/src/families/dsv41/lanes_main.zig
++++ b/zig/src/families/dsv41/lanes_main.zig
+@@ -230,6 +230,8 @@
+             try w.print("{{\"rank\": 0, \"request\": {d}, \"name\": \"{s}\", \"prompt_tokens\": {d}, \"prefill_s\": {d:.2}}}\n", .{ j.index, r.name, r.prompt.len, seconds(j.began, io) });
+             try w.flush();
+         }
++        const trace_single = ln.prof != null and admitted == finished + 1;
++        const before = if (trace_single) jobs[finished].stream.emitted().len else 0;
+         const s0 = m.now();
+         if (core.live.items.len > 0) core.step() catch |err| {
+             try w.print("{{\"rank\": 0, \"step\": {d}, \"error\": \"{s}\"}}\n", .{ core.steps, @errorName(err) });
+@@ -237,6 +239,10 @@
+             return 1;
+         };
+         step_ns += m.now() - s0;
++        if (trace_single) {
++            const j = &jobs[finished];
++            try w.print("{{\"rank\":0,\"verify_request\":{d},\"round\":{d},\"verify_ns\":{d},\"forward_ns\":{d},\"committed\":{d},\"before\":{d}}}\n", .{j.index, j.stream.rounds, ln.prof.?.last_verify_ns, m.t_forward, j.stream.emitted().len - before, before});
++        }
+         // the finished streams' replies
+         for (jobs[0..admitted]) |*j| {
+             if (j.done or !j.stream.finished) continue;
+--- a/zig/src/families/dsv41/round.zig
++++ b/zig/src/families/dsv41/round.zig
+@@ -406,7 +406,7 @@
+         rd.pf_out = false;
+     }
+ 
+-    pub const max_clocks = 512;
++    pub const max_clocks = 1024;
+     pub const clock_start = 250; // the forward's start
+     pub const clock_wait = 251; // before a stretch: the GPU waiting on the host since the last clock
+     pub const clock_tail = 252; // after a stretch: its work past its last phase
+@@ -750,7 +750,19 @@
+         try tw.catRank(e, ch.xsd.xd, tw.xd_full, R * ch.xsd.slots, tw.gu, 2);
+         try rd.mark(e, .m_x);
+         try exl3_experts2d.decodeDown(e.ex, e.s, lay.experts, ch.xsd, tw.xd_full, rd.pick, rd.mw, rd.pm, R);
+-    } else try exl3_experts.decodeTarget(e.ex, e.s, lay.experts, ch.xsd, rd.x, c.hidden, rd.pick, rd.mw, rd.pm, R, c.swiglu_limit, e.world == 2);
++    } else {
++        var launches = try exl3_experts.decodeLaunches(lay.experts,ch.xsd,rd.x,c.hidden,rd.pick,rd.mw,rd.pm,R,c.swiglu_limit);
++        const fast = if (e.world == 2) exl3_experts.narrowGate(e.ex,lay.experts,ch.xsd.slots,R) else null;
++        for (&launches) |*l| {
++            const f = switch (l.kernel) {
++                .prep => e.ex.decode_prep,
++                .gate_up => fast orelse e.ex.cp[l.range][0] orelse return error.MissingKernel,
++                .down => e.ex.cp[l.range][1] orelse return error.MissingKernel,
++            };
++            try cuda.launch.launch(f,l.cfg,e.s,&l.args);
++            try rd.mark(e,switch(l.kernel){.prep=>.expert_prep,.gate_up=>.expert_gate_up,.down=>.expert_down});
++        }
++    }
+     // the prefetch behind the experts: the next layer's attention mix and input linears (an Engram layer: the first
+     // 4 MiB of its wkv), after the last layer the head
+     if (li + 1 < e.w.layers.len) {
+@@ -780,7 +792,7 @@
+ /// A round's GPU time by phase (tf-dsv41-lanes --profile 2): a timing event on the main stream at each phase's end,
+ /// the elapsed times read after the round. Eager rounds only (in a graph the events would be captured).
+ pub const PhaseTimer = struct {
+-    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x };
++    pub const Phase = enum(u8) { start, embed, engram, mix_attn, attn, gather_a, mix_ffn, moe, gather_m, post, head, a_in, a_q, a_idx, a_core, a_woa, a_x, m_rt, m_gu, m_x, expert_prep, expert_gate_up, expert_down };
+     pub const phases = @typeInfo(Phase).@"enum".field_names;
+     const max_marks = 1024;
+     events: []cuda.Event,

@@ -1,0 +1,1127 @@
+{
+  "rows": [
+    {
+      "id": "0",
+      "text": "工程师你好：两块标称容量相同的电池，冬季续航可能不同，核心在于“可用能量”而非“标称容量”。低温下锂离子电池内阻升高、电解液黏度增大，导致可用容量和放电电压平台下降；但不同电池的化学体系、电极配方、电解液与BMS策略不同，低温衰减幅度差异明显。例如磷酸铁锂低温性能通常弱于三元锂，BMS对低温充电/放电的限流、加热策略也会影响实际输出。此外，电池包热管理、内阻与一致性、SOC估算误差、整车能耗（空调加热）都会放大差异。因此标称容量相同只代表常温额定值，冬季续航取决于低温可用能量与系统管理能力。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 154,
+        "total_tokens": 182,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 55.163559416456046,
+        "seconds": 2.904504416,
+        "prefill_seconds": 0.126355918,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.13156382,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "55c0f563c1fd",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 87,
+        "drafted": 135,
+        "accepted": 67,
+        "acceptance_rate": 0.4962962962962963,
+        "tokens_per_round": 1.7701149425287357
+      },
+      "queue_s": 1.334003172814846e-06,
+      "ttft_s": 0.15001645899610594,
+      "e2e_s": 2.9236266250081826,
+      "request_s": 2.92362529100501,
+      "tpot_s": 0.01812668382346149,
+      "arm": "A",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "1",
+      "text": "同学们，区分零点误差和比例误差，可用标准砝码做两步实验。第一步：空秤清零后，不放任何物品，读数若不为0，这个偏差就是零点误差。第二步：分别放上接近满量程的标准砝码（如500g、1000g），记录示值。若各点误差基本相同，说明主要是零点误差；若误差随砝码增大而按比例增大，说明存在比例误差。也可用“两点法”：先记空载读数E0，再放标准砝码M，读数为E1，则比例误差≈(E1−E0−M)/M。注意实验前预热、多次测量取平均，并确保台面水平。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 25,
+        "completion_tokens": 153,
+        "total_tokens": 178,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 62.37485229665753,
+        "seconds": 2.563667485,
+        "prefill_seconds": 0.122598788,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.127413233,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "9a8c60559969",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 72,
+        "drafted": 138,
+        "accepted": 81,
+        "acceptance_rate": 0.5869565217391305,
+        "tokens_per_round": 2.125
+      },
+      "queue_s": 5.830079317092896e-07,
+      "ttft_s": 0.14596925000660121,
+      "e2e_s": 2.581763292022515,
+      "request_s": 2.5817627090145834,
+      "tpot_s": 0.016023569079008763,
+      "arm": "A",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "2",
+      "text": "判断下游洪峰变化是否由湿地恢复工程引起，需排除气候与其它人为干扰。可采用“前后对比+对照流域”方法：选取工程前后足够长的水文序列，同时选取气候、地形相似但未恢复的对照流域，比较两者洪峰指标的差值变化（双重差分）。若工程流域洪峰削减显著大于对照流域，且与恢复面积、连通性等工程强度相关，则支持因果归因。还需检验降雨时空分布是否一致，排除上游水库调度、土地利用变化等混杂因素；必要时用降雨—径流模型模拟“无工程”情景，与实测对比。综合多证据链可提高归因可信度。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 140,
+        "total_tokens": 168,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 52.432159195737874,
+        "seconds": 2.773675564,
+        "prefill_seconds": 0.118446474,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.123280087,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "d685d7d59d95",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 84,
+        "drafted": 122,
+        "accepted": 56,
+        "acceptance_rate": 0.45901639344262296,
+        "tokens_per_round": 1.6666666666666667
+      },
+      "queue_s": 3.7500285543501377e-07,
+      "ttft_s": 0.1412667499971576,
+      "e2e_s": 2.7925800420052838,
+      "request_s": 2.7925796670024283,
+      "tpot_s": 0.019066031179901737,
+      "arm": "A",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "3",
+      "text": "评估修复前后墨迹颜色变化，建议采用以下方法：首先，在相同光照条件（如标准D65光源）和拍摄参数下，对修复前后同一墨迹区域进行高清图像采集，确保视角与距离一致。其次，使用色差仪或图像分析软件测量墨迹的Lab色值，计算修复前后的色差ΔE，ΔE越小说明颜色变化越不明显。同时，可对比墨迹的色相、明度和饱和度变化，并记录肉眼观察结果作为辅助判断。建议选取多处代表性墨迹取样，取平均值以减少误差。最后，将数据整理成对比表，附上图像资料，便于存档与复核。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 141,
+        "total_tokens": 165,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 58.74652101633878,
+        "seconds": 2.501161549,
+        "prefill_seconds": 0.113960686,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.118678362,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "e5f3badff16c",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 71,
+        "drafted": 134,
+        "accepted": 70,
+        "acceptance_rate": 0.5223880597014925,
+        "tokens_per_round": 1.9859154929577465
+      },
+      "queue_s": 7.500057108700275e-07,
+      "ttft_s": 0.1365136250096839,
+      "e2e_s": 2.5192064169968944,
+      "request_s": 2.5192056669911835,
+      "tpot_s": 0.017017583035755835,
+      "arm": "A",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "4",
+      "text": "各位志愿者：湿度读数相同，对木器和金属器的意义却不同。木材是多孔吸湿材料，会随环境湿度吸放水分，产生胀缩；即便读数相同，若历史波动大或木材含水率未平衡，仍可能开裂变形。金属致密不吸湿，短时湿度相同通常无碍，但长期高湿会在表面结露，引发锈蚀，尤其铁质；低湿对金属相对安全。因此看读数要结合材质、历史波动、表面状态与持续时间：木器重“稳定与平衡”，金属重“防露与防腐蚀”。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 26,
+        "completion_tokens": 127,
+        "total_tokens": 153,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 57.79762777875238,
+        "seconds": 2.304566934,
+        "prefill_seconds": 0.120242047,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.125257084,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "38906752ca85",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 69,
+        "drafted": 101,
+        "accepted": 58,
+        "acceptance_rate": 0.5742574257425742,
+        "tokens_per_round": 1.8405797101449275
+      },
+      "queue_s": 8.750066626816988e-07,
+      "ttft_s": 0.1426258750143461,
+      "e2e_s": 2.322873625002103,
+      "request_s": 2.3228727499954402,
+      "tpot_s": 0.01729336474598977,
+      "arm": "A",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "5",
+      "text": "比较两套地震预警算法时，建议采用同一测试集与统一判定标准。首先固定事件目录、台站数据和报警阈值，逐事件运行两套算法，记录每次报警的有无、报警时间与首次P波到达时间。误报率可按“误报事件数/总报警事件数”或“单位时间误报次数”统计，并区分无震误报与震级/地点偏差误报。提前量定义为报警发出时刻到破坏性S波或设定目标到达时刻的时间差，取成功报警事件的中位数、均值及分位数，并报告样本量。为公平比较，需统一报警阈值、时间窗和事件匹配规则，必要时做置信区间或显著性检验。最后同时报告误报率、提前量分布及漏报率，避免只比较单一指标。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 173,
+        "total_tokens": 200,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 61.95128249834164,
+        "seconds": 2.901534518,
+        "prefill_seconds": 0.12058392,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.126059566,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "d56561647d55",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 84,
+        "drafted": 147,
+        "accepted": 89,
+        "acceptance_rate": 0.6054421768707483,
+        "tokens_per_round": 2.0595238095238093
+      },
+      "queue_s": 8.330098353326321e-07,
+      "ttft_s": 0.14643083300325088,
+      "e2e_s": 2.9227085410093423,
+      "request_s": 2.922707707999507,
+      "tpot_s": 0.015914475046461016,
+      "arm": "A",
+      "rep": 0,
+      "match": true
+    },
+    {
+      "id": "0",
+      "text": "工程师你好：两块标称容量相同的电池，冬季续航可能不同，核心在于“可用能量”而非“标称容量”。低温下锂离子电池内阻升高、电解液黏度增大，导致可用容量和放电电压平台下降；但不同电池的化学体系、电极配方、电解液与BMS策略不同，低温衰减幅度差异明显。例如磷酸铁锂低温性能通常弱于三元锂，BMS对低温充电/放电的限流、加热策略也会影响实际输出。此外，电池包热管理、内阻与一致性、SOC估算误差、整车能耗（空调加热）都会放大差异。因此标称容量相同只代表常温额定值，冬季续航取决于低温可用能量与系统管理能力。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 154,
+        "total_tokens": 182,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 55.23760852273005,
+        "seconds": 2.899250928,
+        "prefill_seconds": 0.125086765,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.130378155,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "55c0f563c1fd",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 87,
+        "drafted": 135,
+        "accepted": 67,
+        "acceptance_rate": 0.4962962962962963,
+        "tokens_per_round": 1.7701149425287357
+      },
+      "queue_s": 6.250047590583563e-07,
+      "ttft_s": 0.14722824998898432,
+      "e2e_s": 2.917077040998265,
+      "request_s": 2.917076415993506,
+      "tpot_s": 0.018096185457669015,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "1",
+      "text": "同学们，区分零点误差和比例误差，可用标准砝码做两步实验。第一步：空秤清零后，不放任何物品，读数若不为0，这个偏差就是零点误差。第二步：分别放上接近满量程的标准砝码（如500g、1000g），记录示值。若各点误差基本相同，说明主要是零点误差；若误差随砝码增大而按比例增大，说明存在比例误差。也可用“两点法”：先记空载读数E0，再放标准砝码M，读数为E1，则比例误差≈(E1−E0−M)/M。注意实验前预热、多次测量取平均，并确保台面水平。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 25,
+        "completion_tokens": 153,
+        "total_tokens": 178,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 62.04019379750028,
+        "seconds": 2.574394243,
+        "prefill_seconds": 0.120043663,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.124766172,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "9a8c60559969",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 72,
+        "drafted": 138,
+        "accepted": 81,
+        "acceptance_rate": 0.5869565217391305,
+        "tokens_per_round": 2.125
+      },
+      "queue_s": 9.160139597952366e-07,
+      "ttft_s": 0.14346116600790992,
+      "e2e_s": 2.5942390830023214,
+      "request_s": 2.5942381669883616,
+      "tpot_s": 0.016115800440801603,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "2",
+      "text": "判断下游洪峰变化是否由湿地恢复工程引起，需排除气候与其它人为干扰。可采用“前后对比+对照流域”方法：选取工程前后足够长的水文序列，同时选取气候、地形相似但未恢复的对照流域，比较两者洪峰指标的差值变化（双重差分）。若工程流域洪峰削减显著大于对照流域，且与恢复面积、连通性等工程强度相关，则支持因果归因。还需检验降雨时空分布是否一致，排除上游水库调度、土地利用变化等混杂因素；必要时用降雨—径流模型模拟“无工程”情景，与实测对比。综合多证据链可提高归因可信度。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 140,
+        "total_tokens": 168,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 52.3108913361047,
+        "seconds": 2.779592247,
+        "prefill_seconds": 0.118099275,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.122982856,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "d685d7d59d95",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 84,
+        "drafted": 122,
+        "accepted": 56,
+        "acceptance_rate": 0.45901639344262296,
+        "tokens_per_round": 1.6666666666666667
+      },
+      "queue_s": 7.079797796905041e-07,
+      "ttft_s": 0.14096683298703283,
+      "e2e_s": 2.798432415991556,
+      "request_s": 2.798431708011776,
+      "tpot_s": 0.019109827036033016,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "3",
+      "text": "评估修复前后墨迹颜色变化，建议采用以下方法：首先，在相同光照条件（如标准D65光源）和拍摄参数下，对修复前后同一墨迹区域进行高清图像采集，确保视角与距离一致。其次，使用色差仪或图像分析软件测量墨迹的Lab色值，计算修复前后的色差ΔE，ΔE越小说明颜色变化越不明显。同时，可对比墨迹的色相、明度和饱和度变化，并记录肉眼观察结果作为辅助判断。建议选取多处代表性墨迹取样，取平均值以减少误差。最后，将数据整理成对比表，附上图像资料，便于存档与复核。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 141,
+        "total_tokens": 165,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 58.66250227261676,
+        "seconds": 2.50527667,
+        "prefill_seconds": 0.114445649,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.119592142,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "e5f3badff16c",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 71,
+        "drafted": 134,
+        "accepted": 70,
+        "acceptance_rate": 0.5223880597014925,
+        "tokens_per_round": 1.9859154929577465
+      },
+      "queue_s": 5.409820005297661e-07,
+      "ttft_s": 0.13801179098663852,
+      "e2e_s": 2.525998040975537,
+      "request_s": 2.5259974999935366,
+      "tpot_s": 0.01703997500007972,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "4",
+      "text": "各位志愿者：湿度读数相同，对木器和金属器的意义却不同。木材是多孔吸湿材料，会随环境湿度吸放水分，产生胀缩；即便读数相同，若历史波动大或木材含水率未平衡，仍可能开裂变形。金属致密不吸湿，短时湿度相同通常无碍，但长期高湿会在表面结露，引发锈蚀，尤其铁质；低湿对金属相对安全。因此看读数要结合材质、历史波动、表面状态与持续时间：木器重“稳定与平衡”，金属重“防露与防腐蚀”。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 26,
+        "completion_tokens": 127,
+        "total_tokens": 153,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 57.38178124365032,
+        "seconds": 2.321279895,
+        "prefill_seconds": 0.121269028,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.126376528,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "38906752ca85",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 69,
+        "drafted": 101,
+        "accepted": 58,
+        "acceptance_rate": 0.5742574257425742,
+        "tokens_per_round": 1.8405797101449275
+      },
+      "queue_s": 8.33999365568161e-07,
+      "ttft_s": 0.14395220897858962,
+      "e2e_s": 2.340822541998932,
+      "request_s": 2.3408217079995666,
+      "tpot_s": 0.017416008928742645,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "5",
+      "text": "比较两套地震预警算法时，建议采用同一测试集与统一判定标准。首先固定事件目录、台站数据和报警阈值，逐事件运行两套算法，记录每次报警的有无、报警时间与首次P波到达时间。误报率可按“误报事件数/总报警事件数”或“单位时间误报次数”统计，并区分无震误报与震级/地点偏差误报。提前量定义为报警发出时刻到破坏性S波或设定目标到达时刻的时间差，取成功报警事件的中位数、均值及分位数，并报告样本量。为公平比较，需统一报警阈值、时间窗和事件匹配规则，必要时做置信区间或显著性检验。最后同时报告误报率、提前量分布及漏报率，避免只比较单一指标。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 173,
+        "total_tokens": 200,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 61.86821084579641,
+        "seconds": 2.904905291,
+        "prefill_seconds": 0.120512241,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.125722703,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "d56561647d55",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 84,
+        "drafted": 147,
+        "accepted": 89,
+        "acceptance_rate": 0.6054421768707483,
+        "tokens_per_round": 2.0595238095238093
+      },
+      "queue_s": 9.170034900307655e-07,
+      "ttft_s": 0.14456804198562168,
+      "e2e_s": 2.924293749994831,
+      "request_s": 2.924292832991341,
+      "tpot_s": 0.0159329442790612,
+      "arm": "B",
+      "rep": 1,
+      "match": true
+    },
+    {
+      "id": "0",
+      "text": "工程师你好：两块标称容量相同的电池，冬季续航可能不同，核心在于“可用能量”而非“标称容量”。低温下锂离子电池内阻升高、电解液黏度增大，导致可用容量和放电电压平台下降；但不同电池的化学体系、电极配方、电解液与BMS策略不同，低温衰减幅度差异明显。例如磷酸铁锂低温性能通常弱于三元锂，BMS对低温充电/放电的限流、加热策略也会影响实际输出。此外，电池包热管理、内阻与一致性、SOC估算误差、整车能耗（空调加热）都会放大差异。因此标称容量相同只代表常温额定值，冬季续航取决于低温可用能量与系统管理能力。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 154,
+        "total_tokens": 182,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 55.15280879805854,
+        "seconds": 2.903013529,
+        "prefill_seconds": 0.1246011,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.129337417,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "55c0f563c1fd",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 87,
+        "drafted": 135,
+        "accepted": 67,
+        "acceptance_rate": 0.4962962962962963,
+        "tokens_per_round": 1.7701149425287357
+      },
+      "queue_s": 2.375018084421754e-06,
+      "ttft_s": 0.1450287910120096,
+      "e2e_s": 2.9209140409948304,
+      "request_s": 2.920911665976746,
+      "tpot_s": 0.018126166398633955,
+      "arm": "B",
+      "rep": 2,
+      "match": true
+    },
+    {
+      "id": "1",
+      "text": "同学们，区分零点误差和比例误差，可用标准砝码做两步实验。第一步：空秤清零后，不放任何物品，读数若不为0，这个偏差就是零点误差。第二步：分别放上接近满量程的标准砝码（如500g、1000g），记录示值。若各点误差基本相同，说明主要是零点误差；若误差随砝码增大而按比例增大，说明存在比例误差。也可用“两点法”：先记空载读数E0，再放标准砝码M，读数为E1，则比例误差≈(E1−E0−M)/M。注意实验前预热、多次测量取平均，并确保台面水平。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 25,
+        "completion_tokens": 153,
+        "total_tokens": 178,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 62.26402923715963,
+        "seconds": 2.561638558,
+        "prefill_seconds": 0.116116677,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.121059602,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "9a8c60559969",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 72,
+        "drafted": 138,
+        "accepted": 81,
+        "acceptance_rate": 0.5869565217391305,
+        "tokens_per_round": 2.125
+      },
+      "queue_s": 8.749775588512421e-07,
+      "ttft_s": 0.1387362499954179,
+      "e2e_s": 2.580626124981791,
+      "request_s": 2.580625250004232,
+      "tpot_s": 0.016056677085496057,
+      "arm": "B",
+      "rep": 2,
+      "match": true
+    },
+    {
+      "id": "2",
+      "text": "判断下游洪峰变化是否由湿地恢复工程引起，需排除气候与其它人为干扰。可采用“前后对比+对照流域”方法：选取工程前后足够长的水文序列，同时选取气候、地形相似但未恢复的对照流域，比较两者洪峰指标的差值变化（双重差分）。若工程流域洪峰削减显著大于对照流域，且与恢复面积、连通性等工程强度相关，则支持因果归因。还需检验降雨时空分布是否一致，排除上游水库调度、土地利用变化等混杂因素；必要时用降雨—径流模型模拟“无工程”情景，与实测对比。综合多证据链可提高归因可信度。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 140,
+        "total_tokens": 168,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 52.37341316084446,
+        "seconds": 2.776082364,
+        "prefill_seconds": 0.117883914,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.12236239,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "d685d7d59d95",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 84,
+        "drafted": 122,
+        "accepted": 56,
+        "acceptance_rate": 0.45901639344262296,
+        "tokens_per_round": 1.6666666666666667
+      },
+      "queue_s": 8.750066626816988e-07,
+      "ttft_s": 0.14051070899586193,
+      "e2e_s": 2.7950603339995723,
+      "request_s": 2.7950594589929096,
+      "tpot_s": 0.019089116007190116,
+      "arm": "B",
+      "rep": 2,
+      "match": true
+    },
+    {
+      "id": "3",
+      "text": "评估修复前后墨迹颜色变化，建议采用以下方法：首先，在相同光照条件（如标准D65光源）和拍摄参数下，对修复前后同一墨迹区域进行高清图像采集，确保视角与距离一致。其次，使用色差仪或图像分析软件测量墨迹的Lab色值，计算修复前后的色差ΔE，ΔE越小说明颜色变化越不明显。同时，可对比墨迹的色相、明度和饱和度变化，并记录肉眼观察结果作为辅助判断。建议选取多处代表性墨迹取样，取平均值以减少误差。最后，将数据整理成对比表，附上图像资料，便于存档与复核。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 141,
+        "total_tokens": 165,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 59.03595631051475,
+        "seconds": 2.489977619,
+        "prefill_seconds": 0.114235057,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.118947981,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "e5f3badff16c",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 71,
+        "drafted": 134,
+        "accepted": 70,
+        "acceptance_rate": 0.5223880597014925,
+        "tokens_per_round": 1.9859154929577465
+      },
+      "queue_s": 7.500057108700275e-07,
+      "ttft_s": 0.13810408301651478,
+      "e2e_s": 2.509476375009399,
+      "request_s": 2.509475625003688,
+      "tpot_s": 0.016936761607108306,
+      "arm": "B",
+      "rep": 2,
+      "match": true
+    },
+    {
+      "id": "4",
+      "text": "各位志愿者：湿度读数相同，对木器和金属器的意义却不同。木材是多孔吸湿材料，会随环境湿度吸放水分，产生胀缩；即便读数相同，若历史波动大或木材含水率未平衡，仍可能开裂变形。金属致密不吸湿，短时湿度相同通常无碍，但长期高湿会在表面结露，引发锈蚀，尤其铁质；低湿对金属相对安全。因此看读数要结合材质、历史波动、表面状态与持续时间：木器重“稳定与平衡”，金属重“防露与防腐蚀”。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 26,
+        "completion_tokens": 127,
+        "total_tokens": 153,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 57.20765603431883,
+        "seconds": 2.328301621,
+        "prefill_seconds": 0.1215157,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.126192464,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "38906752ca85",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 69,
+        "drafted": 101,
+        "accepted": 58,
+        "acceptance_rate": 0.5742574257425742,
+        "tokens_per_round": 1.8405797101449275
+      },
+      "queue_s": 6.67001586407423e-07,
+      "ttft_s": 0.14361941698007286,
+      "e2e_s": 2.3461807499988936,
+      "request_s": 2.346180082997307,
+      "tpot_s": 0.01747876223817002,
+      "arm": "B",
+      "rep": 2,
+      "match": true
+    },
+    {
+      "id": "5",
+      "text": "比较两套地震预警算法时，建议采用同一测试集与统一判定标准。首先固定事件目录、台站数据和报警阈值，逐事件运行两套算法，记录每次报警的有无、报警时间与首次P波到达时间。误报率可按“误报事件数/总报警事件数”或“单位时间误报次数”统计，并区分无震误报与震级/地点偏差误报。提前量定义为报警发出时刻到破坏性S波或设定目标到达时刻的时间差，取成功报警事件的中位数、均值及分位数，并报告样本量。为公平比较，需统一报警阈值、时间窗和事件匹配规则，必要时做置信区间或显著性检验。最后同时报告误报率、提前量分布及漏报率，避免只比较单一指标。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 173,
+        "total_tokens": 200,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 61.88847222490955,
+        "seconds": 2.903670982,
+        "prefill_seconds": 0.120396561,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.125085342,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "d56561647d55",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 84,
+        "drafted": 147,
+        "accepted": 89,
+        "acceptance_rate": 0.6054421768707483,
+        "tokens_per_round": 2.0595238095238093
+      },
+      "queue_s": 6.250047590583563e-07,
+      "ttft_s": 0.14227137502166443,
+      "e2e_s": 2.921335084014572,
+      "request_s": 2.921334459009813,
+      "tpot_s": 0.01593394864531272,
+      "arm": "B",
+      "rep": 2,
+      "match": true
+    },
+    {
+      "id": "0",
+      "text": "工程师你好：两块标称容量相同的电池，冬季续航可能不同，核心在于“可用能量”而非“标称容量”。低温下锂离子电池内阻升高、电解液黏度增大，导致可用容量和放电电压平台下降；但不同电池的化学体系、电极配方、电解液与BMS策略不同，低温衰减幅度差异明显。例如磷酸铁锂低温性能通常弱于三元锂，BMS对低温充电/放电的限流、加热策略也会影响实际输出。此外，电池包热管理、内阻与一致性、SOC估算误差、整车能耗（空调加热）都会放大差异。因此标称容量相同只代表常温额定值，冬季续航取决于低温可用能量与系统管理能力。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 154,
+        "total_tokens": 182,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 55.56580643802335,
+        "seconds": 2.879745523,
+        "prefill_seconds": 0.122068903,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.126650019,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "55c0f563c1fd",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 87,
+        "drafted": 135,
+        "accepted": 67,
+        "acceptance_rate": 0.4962962962962963,
+        "tokens_per_round": 1.7701149425287357
+      },
+      "queue_s": 6.660120561718941e-07,
+      "ttft_s": 0.1435380410111975,
+      "e2e_s": 2.8976700830098707,
+      "request_s": 2.8976694169978146,
+      "tpot_s": 0.017993173202472356,
+      "arm": "A",
+      "rep": 3,
+      "match": true
+    },
+    {
+      "id": "1",
+      "text": "同学们，区分零点误差和比例误差，可用标准砝码做两步实验。第一步：空秤清零后，不放任何物品，读数若不为0，这个偏差就是零点误差。第二步：分别放上接近满量程的标准砝码（如500g、1000g），记录示值。若各点误差基本相同，说明主要是零点误差；若误差随砝码增大而按比例增大，说明存在比例误差。也可用“两点法”：先记空载读数E0，再放标准砝码M，读数为E1，则比例误差≈(E1−E0−M)/M。注意实验前预热、多次测量取平均，并确保台面水平。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 25,
+        "completion_tokens": 153,
+        "total_tokens": 178,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 62.80057161823978,
+        "seconds": 2.543759089,
+        "prefill_seconds": 0.119124671,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.124108093,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "9a8c60559969",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 72,
+        "drafted": 138,
+        "accepted": 81,
+        "acceptance_rate": 0.5869565217391305,
+        "tokens_per_round": 2.125
+      },
+      "queue_s": 7.920025382190943e-07,
+      "ttft_s": 0.1417654590040911,
+      "e2e_s": 2.5619097919843625,
+      "request_s": 2.5619089999818243,
+      "tpot_s": 0.0159205433090775,
+      "arm": "A",
+      "rep": 3,
+      "match": true
+    },
+    {
+      "id": "2",
+      "text": "判断下游洪峰变化是否由湿地恢复工程引起，需排除气候与其它人为干扰。可采用“前后对比+对照流域”方法：选取工程前后足够长的水文序列，同时选取气候、地形相似但未恢复的对照流域，比较两者洪峰指标的差值变化（双重差分）。若工程流域洪峰削减显著大于对照流域，且与恢复面积、连通性等工程强度相关，则支持因果归因。还需检验降雨时空分布是否一致，排除上游水库调度、土地利用变化等混杂因素；必要时用降雨—径流模型模拟“无工程”情景，与实测对比。综合多证据链可提高归因可信度。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 140,
+        "total_tokens": 168,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 52.76463411269255,
+        "seconds": 2.757352511,
+        "prefill_seconds": 0.118822991,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.123676187,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "d685d7d59d95",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 84,
+        "drafted": 122,
+        "accepted": 56,
+        "acceptance_rate": 0.45901639344262296,
+        "tokens_per_round": 1.6666666666666667
+      },
+      "queue_s": 9.170034900307655e-07,
+      "ttft_s": 0.14128508401336148,
+      "e2e_s": 2.77575679201982,
+      "request_s": 2.77575587501633,
+      "tpot_s": 0.018944496999950343,
+      "arm": "A",
+      "rep": 3,
+      "match": true
+    },
+    {
+      "id": "3",
+      "text": "评估修复前后墨迹颜色变化，建议采用以下方法：首先，在相同光照条件（如标准D65光源）和拍摄参数下，对修复前后同一墨迹区域进行高清图像采集，确保视角与距离一致。其次，使用色差仪或图像分析软件测量墨迹的Lab色值，计算修复前后的色差ΔE，ΔE越小说明颜色变化越不明显。同时，可对比墨迹的色相、明度和饱和度变化，并记录肉眼观察结果作为辅助判断。建议选取多处代表性墨迹取样，取平均值以减少误差。最后，将数据整理成对比表，附上图像资料，便于存档与复核。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 141,
+        "total_tokens": 165,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 58.834506126020024,
+        "seconds": 2.499004765,
+        "prefill_seconds": 0.115365909,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.120427075,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "e5f3badff16c",
+        "min_rows": 2
+      },
+      "speculative": {
+        "rounds": 71,
+        "drafted": 134,
+        "accepted": 70,
+        "acceptance_rate": 0.5223880597014925,
+        "tokens_per_round": 1.9859154929577465
+      },
+      "queue_s": 8.33999365568161e-07,
+      "ttft_s": 0.1385198339994531,
+      "e2e_s": 2.5192913750070147,
+      "request_s": 2.519290541007649,
+      "tpot_s": 0.01699082678574736,
+      "arm": "A",
+      "rep": 3,
+      "match": true
+    },
+    {
+      "id": "4",
+      "text": "各位志愿者：湿度读数相同，对木器和金属器的意义却不同。木材是多孔吸湿材料，会随环境湿度吸放水分，产生胀缩；即便读数相同，若历史波动大或木材含水率未平衡，仍可能开裂变形。金属致密不吸湿，短时湿度相同通常无碍，但长期高湿会在表面结露，引发锈蚀，尤其铁质；低湿对金属相对安全。因此看读数要结合材质、历史波动、表面状态与持续时间：木器重“稳定与平衡”，金属重“防露与防腐蚀”。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 26,
+        "completion_tokens": 127,
+        "total_tokens": 153,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 57.902779097925404,
+        "seconds": 2.301402876,
+        "prefill_seconds": 0.120778516,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.125665185,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "38906752ca85",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 69,
+        "drafted": 101,
+        "accepted": 58,
+        "acceptance_rate": 0.5742574257425742,
+        "tokens_per_round": 1.8405797101449275
+      },
+      "queue_s": 8.749775588512421e-07,
+      "ttft_s": 0.14309404097730294,
+      "e2e_s": 2.319632124999771,
+      "request_s": 2.319631250022212,
+      "tpot_s": 0.017263802579402673,
+      "arm": "A",
+      "rep": 3,
+      "match": true
+    },
+    {
+      "id": "5",
+      "text": "比较两套地震预警算法时，建议采用同一测试集与统一判定标准。首先固定事件目录、台站数据和报警阈值，逐事件运行两套算法，记录每次报警的有无、报警时间与首次P波到达时间。误报率可按“误报事件数/总报警事件数”或“单位时间误报次数”统计，并区分无震误报与震级/地点偏差误报。提前量定义为报警发出时刻到破坏性S波或设定目标到达时刻的时间差，取成功报警事件的中位数、均值及分位数，并报告样本量。为公平比较，需统一报警阈值、时间窗和事件匹配规则，必要时做置信区间或显著性检验。最后同时报告误报率、提前量分布及漏报率，避免只比较单一指标。",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 173,
+        "total_tokens": 200,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "engine": {
+        "enable_thinking": false,
+        "reasoning_effort": "none",
+        "engine": "lanes",
+        "tokens_per_second": 62.31639100366204,
+        "seconds": 2.88466897,
+        "prefill_seconds": 0.120374451,
+        "prefill_widths": [],
+        "prefill_raised": [],
+        "time_to_first_token": 0.125213152,
+        "sampling": "greedy",
+        "drafts": true,
+        "token_sha": "d56561647d55",
+        "min_rows": 1
+      },
+      "speculative": {
+        "rounds": 84,
+        "drafted": 147,
+        "accepted": 89,
+        "acceptance_rate": 0.6054421768707483,
+        "tokens_per_round": 2.0595238095238093
+      },
+      "queue_s": 6.249756552278996e-07,
+      "ttft_s": 0.14512312499573454,
+      "e2e_s": 2.9048067089752294,
+      "request_s": 2.904806083999574,
+      "tpot_s": 0.015824640261619838,
+      "arm": "A",
+      "rep": 3,
+      "match": true
+    }
+  ],
+  "scores": {
+    "B": {
+      "tps": 58.07124578731958,
+      "e2e": 55.19906919561876,
+      "mean_ttft_s": 0.14220490966302654,
+      "tokens": 1776
+    },
+    "A": {
+      "tps": 58.33369036492397,
+      "e2e": 55.427553731070056,
+      "mean_ttft_s": 0.14301236466902387,
+      "tokens": 1776
+    }
+  },
+  "match": true,
+  "pairs": [
+    0.9975514883670513,
+    0.9934486234102381
+  ]
+}

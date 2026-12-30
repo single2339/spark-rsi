@@ -1,0 +1,89 @@
+--- a/zig/src/families/dsv41/draft.zig
++++ b/zig/src/families/dsv41/draft.zig
+@@ -216,6 +216,7 @@
+     ds: weights.DSpark,
+     n: usize, // a stream's block rows: [token, noise x (n - 1)]
+     noise: i64,
++    recent_row: ?usize = null,
+     topk: usize,
+     slots_moe: usize, // the MoE's slots a row: top-k routed and the shared expert
+     taps_w: usize, // the taps' row width: taps * D
+@@ -309,6 +310,7 @@
+         dr.ds = ds;
+         dr.n = c.dspark_block;
+         dr.noise = c.dspark_noise;
++        dr.recent_row = null;
+         dr.topk = c.draft_top_k;
+         dr.slots_moe = c.draft_top_k + 1;
+         dr.taps_w = c.dspark_taps.slice().len * d;
+@@ -503,7 +505,9 @@
+         // _body's index rows: ids [token, noise ...], positions q0 + j, window positions q0 - 1, ring bases
+         var hv: [6 * max_rows]i64 = @splat(0);
+         var hb: [max_rows * pick_pad]i64 = @splat(-1);
+-        const bw: usize = if (R > tri.decode_rows) pick_pad else n; // the pick list's columns
++        dr.recent_row = if (N == 1 and n == 3 and e.world == 2 and e.two == null and dr.graphs == null and q0[0] > 0 and slots[0] >= 0 and slots[0] < pool.slots)
++            @as(usize,@intCast(slots[0]))*pool.ring + @as(usize,@intCast(q0[0]-1))%pool.ring else null;
++        const bw: usize = if (R > tri.decode_rows) pick_pad else n + @intFromBool(dr.recent_row != null); // the pick list's columns
+         for (0..N) |i| {
+             if (slots[i] < 0 or slots[i] >= pool.slots) return error.BadSlot;
+             for (0..n) |j| {
+@@ -515,6 +519,7 @@
+                 hv[4 * max_rows + r] = 0;
+                 hv[5 * max_rows + r] = -1;
+                 for (0..n) |k| hb[r * bw + k] = @intCast(i * n + k);
++                if (dr.recent_row != null and j == 0) hb[r*bw+n] = @intCast(R);
+             }
+         }
+         try prompt.upload(e, dr.rows, &hv, hv.len * 8);
+@@ -633,6 +638,11 @@
+         // the block rows' keys: normed and roped, stored nowhere (ring row -1)
+         const plane_rows = pool.slots * pool.ring;
+         try tri_norm.kvNormRope(t, dr.ykv, lay.kv_norm, rope.cos, rope.sin, pos, pool.rings[j], plane_rows, dr.row(5), c.eps, true, rd, dr.kvb, R, hd);
++        if (dr.recent_row) |ring_index| {
++            const Notice = struct { var printed = std.atomic.Value(bool).init(false); };
++            if (!Notice.printed.load(.monotonic) and !Notice.printed.swap(true,.monotonic)) std.debug.print("rsi solo TAP\n", .{});
++            try e.d.check(e.d.api.cuMemcpyDtoDAsync_v2(dr.kvb + R*hd*2, pool.rings[j] + ring_index*hd*2, hd*2, e.s.handle),"copy recent draft KV");
++        }
+         // each row sees its stream's 128 newest absorbed positions (to q0 - 1) and every block row of its stream
+         try tri_attn.sparseAttn(t, .{
+             .q = dr.q,
+@@ -647,7 +657,7 @@
+             .ring = true,
+             .comp = .{ .bf16 = dr.kvb },
+             .idx = dr.bidx,
+-            .n_idx = dr.n,
++            .n_idx = dr.n + @intFromBool(dr.recent_row != null),
+             .pos = dr.row(2),
+             .scale = prompt.scale(hd),
+             .window = c.window,
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -753,6 +753,14 @@
+             };
+         }
+         const tokens: []const u32 = if (greedy) try m.roundArgmax(rows.ids.len) else &.{};
++        if (self.prof != null and windows.len == 1 and greedy) {
++            const w=windows[0];
++            std.debug.print("{{\"window\":\"{s}\",\"pos\":{d},\"plen\":{d},\"held\":{d},\"ids\":[", .{w.stream.id,w.stream.cache_len,w.stream.prompt_len,w.held});
++            for (wins[0].ids,0..) |id,j| std.debug.print("{s}{d}", .{if(j==0) "" else ",",id});
++            std.debug.print("],\"target\":[", .{});
++            for (tokens,0..) |id,j| std.debug.print("{s}{d}", .{if(j==0) "" else ",",id});
++            std.debug.print("]}}\n", .{});
++        }
+         const logits: []const f32 = if (greedy) &.{} else try m.roundLogits(rows.ids.len);
+         const t3 = m.now();
+         defer if (self.prof) |*p| {
+@@ -845,6 +853,13 @@
+             for (0..k) |j| {
+                 l.held[j] = @intCast(d.drafts[i][j]);
+                 l.confs[j] = d.confs[i][j];
++            }
++            if (self.prof != null and n == 1) {
++                std.debug.print("{{\"draft\":{d},\"seed\":{d},\"ids\":[", .{q0[i],tokens[i]});
++                for (0..k) |j| std.debug.print("{s}{d}", .{if(j==0) "" else ",",l.held[j]});
++                std.debug.print("],\"conf\":[", .{});
++                for (0..k) |j| std.debug.print("{s}{d:.5}", .{if(j==0) "" else ",",l.confs[j]});
++                std.debug.print("]}}\n", .{});
+             }
+             l.nheld = k;
+         }

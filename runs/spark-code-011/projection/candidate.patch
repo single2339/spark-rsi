@@ -1,0 +1,28 @@
+--- a/zig/src/families/dsv41/tri_norm.zig
++++ b/zig/src/families/dsv41/tri_norm.zig
+@@ -116,13 +116,24 @@
+ }
+ 
+ /// rowmm_gate: the gate's logits as chunk sums out [R, K / 256, N] fp32 (decode windows) or rowmm2's [R, N]; returns route()'s kc (0: plain).
+-pub fn rowmmGate(t: Tri, x: u64, xs: usize, w: u64, out: u64, rows: usize, k: usize, n: usize) !usize {
++pub fn rowmmGate(t: Tri, x: u64, xs: usize, w: u64, out: u64, rows: usize, k: usize, n: usize) anyerror!usize {
+     const tile = rpTile(rows);
+     const kc = k / 256;
+     // switch "rowmm_parts" (on in the served build); the wrapper's dtype check (x bf16, w fp16) holds by these pointer types
+     if (!(rowmm_parts_min <= rows and rows <= tri.decode_rows and k % 256 == 0 and kc % tile.cpg == 0 and n >= 32)) {
+         try rowmm2(t, x, xs, w, out, rows, k, n);
+         return 0;
++    }
++    if (rows > 16 and rows <= 24 and k == 5120) {
++        const Notice = struct { var seen = false; };
++        if (!Notice.seen and n == 384) {
++            std.debug.print("rsi target rows={d} experts={d}\n", .{rows,n});
++            Notice.seen = true;
++        }
++        const kc0 = try rowmmGate(t, x, xs, w, out, 16, k, n);
++        const kc1 = try rowmmGate(t, x + 16 * xs * 2, xs, w, out + 16 * kc * n * 4, rows - 16, k, n);
++        if (kc0 != kc or kc1 != kc) return error.Unexpected;
++        return kc;
+     }
+     const args = [_]aot.Arg{ p("X", "*bf16", x), aot.int("xs", @intCast(xs)), p("W", "*fp16", w), p("S", "*fp32", out), aot.int("rows", @intCast(rows)) };
+     const consts = [_]aot.Const{ ci("K", k), ci("N", n), ci("BN", tile.bn), ci("BK", 256), ci("CPG", tile.cpg), ci("RB", rows), t.pdlConst() };

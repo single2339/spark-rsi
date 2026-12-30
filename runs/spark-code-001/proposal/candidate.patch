@@ -1,0 +1,12 @@
+--- a/zig/src/families/dsv41/exl3_experts.zig
++++ b/zig/src/families/dsv41/exl3_experts.zig
+@@ -376,6 +376,9 @@
+     const cgu = try config(d, i, true);
+     const cd = try config(i, d, false);
+     if (cgu[0] != 8 or cgu[1] != 4 or cd[0] != 8 or cd[1] != 4 or cd[2] != 1) return error.UnsupportedShape;
++    // narrow-row decode: fewer member tiles means the 4-way K split leaves the SMs underfilled; use 2 splits
++    const mt0 = (r + 15) / 16;
++    const gu_splits: usize = if (mt0 <= 1 and cgu[2] == 4) 2 else cgu[2];
+     if (i % 128 != 0 or d % 128 != 0 or slots > 32) return error.UnsupportedShape;
+     const p = r * slots;
+     const maxu = @min(p, e); // the window's expert places (Scratch.window): ids [maxu], members [maxu, R]

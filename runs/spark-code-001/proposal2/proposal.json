@@ -1,0 +1,7 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "phase": "moe",
+  "file": "zig/src/families/dsv41/exl3_experts.zig",
+  "source_sha256": "e589a15683ea4d471d9af281e846a2c2ff4626b273ad7f7ba7916aff5d7b0caf",
+  "hypothesis": "On the measured TP2 decode shape (d=5120, i=1152) with 8-16 active rows, gate/up split-K of 4 over-splits the 5120-wide reduction; reducing to 2 splits halves the partials and epilogue lanes while keeping the same grid/kernel/epilogue split count, and narrow rows keep the original 4 splits."
+}

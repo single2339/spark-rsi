@@ -1,0 +1,75 @@
+{
+  "reference": "original",
+  "baseline": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0
+  },
+  "split": "test",
+  "repeats": 5,
+  "tasks": [
+    {
+      "id": "f20-sequence",
+      "prompt": "List the odd integers from 541 through 587 inclusive. Use ascending order and output comma-separated numbers only.",
+      "expected": [
+        541,
+        543,
+        545,
+        547,
+        549,
+        551,
+        553,
+        555,
+        557,
+        559,
+        561,
+        563,
+        565,
+        567,
+        569,
+        571,
+        573,
+        575,
+        577,
+        579,
+        581,
+        583,
+        585,
+        587
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "f20-text",
+      "prompt": "Copy the following sentence exactly. Return only the sentence. The field technician sealed the sensor housing before recording the humidity reading in the logbook.",
+      "expected": "The field technician sealed the sensor housing before recording the humidity reading in the logbook.",
+      "check": "exact",
+      "max_tokens": 192
+    },
+    {
+      "id": "f20-sort",
+      "prompt": "The four recorded measurements were 826, 473, 258 and 791. List the values in increasing order, separated by commas only.",
+      "expected": [
+        258,
+        473,
+        791,
+        826
+      ],
+      "check": "numbers",
+      "max_tokens": 192
+    },
+    {
+      "id": "f20-long",
+      "prompt": "The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The technician inspected the humidity probe before each calibration reading. The primary instrument was HV-637. Its spare was ZM-841. Return only the code of the primary instrument.",
+      "expected": "HV-637",
+      "check": "exact",
+      "max_tokens": 192
+    }
+  ]
+}

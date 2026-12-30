@@ -1,0 +1,5 @@
+{
+  "status": "failed",
+  "recommended": "original",
+  "error": "baseline failed: Warmup/quality failed: {'id': 'code003-long-note', 'ok': False, 'text': '[probe-715]', 'finish_reason': 'stop', 'usage': {'prompt_tokens': 662, 'completion_tokens': 7, 'total_tokens': 669, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0}}, 'engine': {'enable_thinking': False, 'reasoning_effort': 'none', 'engine': 'lanes', 'tokens_per_second': 64.93262644790288, 'seconds': 0.614474812, 'prefill_seconds': 0.522039981, 'prefill_widths': [], 'prefill_raised': [], 'time_to_first_token': 0.523324468, 'sampling': 'greedy', 'drafts': True, 'token_sha': 'b7c7d0c7a928', 'min_rows': 5}, 'speculative': {'rounds': 2, 'drafted': 8, 'accepted': 5, 'acceptance_rate': 0.625, 'tokens_per_round': 3.5}, 'queue_s': 4.579997039400041e-07, 'ttft_s': 0.5822664160004933, 'e2e_s': 0.6313651659947936, 'request_s': 0.6313647079950897, 'tpot_s': 0.0011519931661799394}"
+}

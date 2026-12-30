@@ -1,0 +1,62 @@
+{
+  "achieved_fivefold": false,
+  "promoted_new_patch": false,
+  "branch_frozen_policy": [
+    "margin",
+    -1,
+    1
+  ],
+  "rank2_fixed_window": [
+    {
+      "split": "train",
+      "requests": 4,
+      "windows": 30,
+      "post_prefill_committed": 152,
+      "rank2_extra_upper_at_observed_width": 0,
+      "perfect_extra_upper_at_observed_width": 0
+    },
+    {
+      "split": "independent",
+      "requests": 4,
+      "windows": 17,
+      "post_prefill_committed": 74,
+      "rank2_extra_upper_at_observed_width": 1,
+      "perfect_extra_upper_at_observed_width": 16
+    },
+    {
+      "split": "transfer",
+      "requests": 4,
+      "windows": 17,
+      "post_prefill_committed": 71,
+      "rank2_extra_upper_at_observed_width": 4,
+      "perfect_extra_upper_at_observed_width": 13
+    },
+    {
+      "split": "research",
+      "requests": 4,
+      "windows": 13,
+      "post_prefill_committed": 43,
+      "rank2_extra_upper_at_observed_width": 2,
+      "perfect_extra_upper_at_observed_width": 2
+    }
+  ],
+  "existing_008_research_endpoint": {
+    "paired_ratio": 1.344524968069793,
+    "arms": {
+      "baseline": {
+        "goodput_rps": 2.7541639552353234,
+        "elapsed_s": 1.452669104499364,
+        "p95_ttft_s": 1.0375244480019319,
+        "p95_e2e_s": 1.451875198246853
+      },
+      "candidate": {
+        "goodput_rps": 3.703292591708934,
+        "elapsed_s": 1.0835425000004761,
+        "p95_ttft_s": 0.7184674375021132,
+        "p95_e2e_s": 1.0828061979991617
+      }
+    }
+  },
+  "rotated_zero_status": "reject",
+  "restored_transactions": 12
+}

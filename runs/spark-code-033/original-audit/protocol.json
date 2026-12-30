@@ -1,0 +1,54 @@
+{
+  "version": "033",
+  "eligible": false,
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "candidate": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "tasks": [
+    {
+      "id": "r33-t-wire",
+      "prompt": "Sensor notes: the red wire feeds the fan, the white wire feeds the lamp, the blue wire feeds the scale. Which wire feeds the lamp? Answer with just the lowercase colour word.",
+      "check": "exact",
+      "expected": "white",
+      "max_tokens": 128
+    },
+    {
+      "id": "r33-t-pulse",
+      "prompt": "A sensor counted 18, 23, 21 and 28 pulses in consecutive windows. Return only a JSON array of the three signed changes between consecutive windows.",
+      "check": "json",
+      "expected": [
+        5,
+        -2,
+        7
+      ],
+      "max_tokens": 128
+    },
+    {
+      "id": "r33-t-vial",
+      "prompt": "The log reads: The first vial leaked. The second vial was sealed. The final vial was empty. Copy exactly the sentence about the final vial, including punctuation.",
+      "check": "exact",
+      "expected": "The final vial was empty.",
+      "max_tokens": 128
+    },
+    {
+      "id": "r33-t-length",
+      "prompt": "Lengths for rods X, Y, and Z are 47, 31, and 52 mm. Return only a JSON array of their labels ordered from longest to shortest.",
+      "check": "json",
+      "expected": [
+        "Z",
+        "X",
+        "Y"
+      ],
+      "max_tokens": 128
+    }
+  ],
+  "repeats": 4
+}

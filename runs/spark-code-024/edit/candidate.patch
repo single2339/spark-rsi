@@ -1,0 +1,41 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -726,6 +726,9 @@
+             ch.wts = try arena.take(n * e.slots() * 4);
+             ch.pm = try arena.take(n * c.hidden * 4);
+             ch.gm = try arena.take(n * e.world * c.hidden * 4);
++            // Each request reuses these private FP32 buffers between attention and MoE.
++            ch.pa = ch.pm;
++            ch.ga = ch.gm;
+             ch.cidx = try arena.take(n * c.index_topk * 8);
+             if (ch.pool != 0) ch.pool = try arena.take(n * ch.pool_ms);
+             ch.taps = try arena.take(n * c.hidden * 2 * @max(1, c.dspark_taps.slice().len));
+@@ -734,7 +737,7 @@
+         }
+         for (0..c.layers) |li| {
+             var rows: usize = 0;
+-            for (inputs, states, 0..) |input, *state, j| {
++            for (inputs, states) |input, *state| {
+                 const ch = &state.ch;
+                 const replay = input.seq.len -| c.window;
+                 if (li == c.layers / 2 and !try prompt.replayCut(e, ch, &state.view, &state.shared, li, replay, m.host_pos)) return error.BadChunk;
+@@ -747,7 +750,18 @@
+                 if (m.dr != null) if (std.mem.indexOfScalar(u16, c.dspark_taps.slice(), @intCast(li))) |tap| try prompt.tap(e, ch, tap);
+                 try prompt.attnMixes(e, ch, li);
+                 try prompt.attention(e, ch, &state.view, &state.shared, li, m.rings[li] + input.slot * e.ringBytes(), if (li >= c.layers / 2) replay else 0, li == c.layers / 2);
+-                try prompt.gather(e, ch, ch.pa, ch.ga);
++            }
++            {
++                try e.comm.lib.check(e.comm.lib.api.ncclGroupStart(), "ncclGroupStart");
++                errdefer e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd") catch {};
++                for (states) |*state| {
++                    const ch = &state.ch;
++                    try prompt.gather(e, ch, ch.pa, ch.ga);
++                }
++            }
++            try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
++            for (states, 0..) |*state, j| {
++                const ch = &state.ch;
+                 try prompt.ffnMixes(e, ch, li);
+                 try prompt.routeMoe(e, ch, li);
+                 routed[j] = .{ .x = ch.x, .pick = ch.pick, .wts = ch.wts, .out = ch.pm, .rows = ch.n };

@@ -1,0 +1,173 @@
+--- a/zig/src/families/dsv41/lanes.zig
++++ b/zig/src/families/dsv41/lanes.zig
+@@ -38,7 +38,7 @@
+ pub var logits_sha = false;
+ 
+ /// The primitives rank 0 sends rank 1 (each frame: kind u8, step u64, its fields little-endian).
+-pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9, fill_group = 10 };
++pub const Kind = enum(u8) { fill_begin = 1, fill_chunk = 2, verify = 3, pass = 4, snap_save = 5, snap_restore = 6, snap_drop = 7, fill_images = 8, done = 9, fill_group = 10, fill_group_head = 11 };
+ 
+ /// A frame being written.
+ pub const Wire = struct {
+@@ -463,7 +463,11 @@
+             const lane = self.streams.get(s).?;
+             inputs[j] = .{ .slot = lane.slot, .base = lane.base, .seq = self.seqs[lane.slot].items };
+         }
+-        if (try self.begin(.fill_group)) {
++        var grouped_head = streams.len <= 4 and m.eng.c.hidden == 5120;
++        for (streams) |s| if (s.sampling) |sm| {
++            if (!(sm.temperature <= 0)) grouped_head = false;
++        };
++        if (try self.begin(if (grouped_head) .fill_group_head else .fill_group)) {
+             try self.wire.int(self.gpa, u32, @intCast(streams.len));
+             for (inputs[0..streams.len]) |input| {
+                 try self.wire.int(self.gpa, u32, @intCast(input.slot));
+@@ -471,13 +475,20 @@
+             }
+             try self.flush();
+         }
+-        const vocab = m.vocab;
+-        const logits = try self.gpa.alloc(f32, vocab * streams.len);
+-        defer self.gpa.free(logits);
+-        try m.fillGroup(inputs[0..streams.len], logits);
++        var first_ids: [max_streams]u32 = undefined;
++        if (grouped_head) {
++            try m.fillGroup(inputs[0..streams.len], null, true, first_ids[0..streams.len]);
++        } else {
++            const vocab = m.vocab;
++            const logits = try self.gpa.alloc(f32, vocab * streams.len);
++            defer self.gpa.free(logits);
++            try m.fillGroup(inputs[0..streams.len], logits, false, null);
++            for (streams, 0..) |s, j|
++                first_ids[j] = try draw(logits[j * vocab ..][0..vocab], s.prompt().len, s.sampling);
++        }
+         for (streams, 0..) |s, j| {
+             const lane = self.streams.getPtr(s).?;
+-            lane.first = self.take(try draw(logits[j * vocab ..][0..vocab], s.prompt().len, s.sampling));
++            lane.first = self.take(first_ids[j]);
+             lane.prefetched = true;
+         }
+     }
+@@ -1041,6 +1052,7 @@
+             8 => .fill_images,
+             9 => .done,
+             10 => .fill_group,
++            11 => .fill_group_head,
+             else => return error.BadFrame,
+         };
+         if (try r.int(u64) != step) return error.OutOfStep;
+@@ -1060,7 +1072,7 @@
+                 m.fillBegin(slot, @intCast(base)) catch |err| refused(err);
+                 m.fill_seq = seqs[slot].items;
+             },
+-            .fill_group => {
++            .fill_group, .fill_group_head => {
+                 const count = try r.int(u32);
+                 if (count < 2 or count > max_streams) return error.BadFrame;
+                 var inputs: [max_streams]Model.FillInput = undefined;
+@@ -1069,7 +1081,7 @@
+                     if (id >= max_streams) return error.BadSlot;
+                     input.* = .{ .slot = id, .base = @intCast(try r.int(u64)), .seq = seqs[id].items };
+                 }
+-                try m.fillGroup(inputs[0..count], null);
++                try m.fillGroup(inputs[0..count], null, kind == .fill_group_head, null);
+             },
+             .fill_chunk => {
+                 const start: usize = @intCast(try r.int(u64));
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -688,7 +688,7 @@
+ 
+     pub const FillInput = struct { slot: usize, base: usize, seq: []const i32 };
+ 
+-    pub fn fillGroup(m: *Model, inputs: []const FillInput, logits: ?[]f32) !void {
++    pub fn fillGroup(m: *Model, inputs: []const FillInput, logits: ?[]f32, grouped_head: bool, first_ids: ?[]u32) !void {
+         const e = &m.eng;
+         const c = e.c;
+         const Group = struct { ch: prompt.Chunk, view: prompt.Caches, shared: prompt.Shared = .{} };
+@@ -770,9 +770,14 @@
+             try e.comm.lib.check(e.comm.lib.api.ncclGroupEnd(), "ncclGroupEnd");
+             for (states) |*state| prompt.endLayer(&state.ch);
+         }
++        const head_x = if (grouped_head) try arena.take(inputs.len * c.hidden * 2) else 0;
+         for (inputs, states, 0..) |input, *state, i| {
+             const ch = &state.ch;
+-            try prompt.head(e, ch);
++            if (grouped_head) {
++                try prompt.lastHeadInput(e, ch, head_x + i * c.hidden * 2);
++            } else {
++                try prompt.head(e, ch);
++            }
+             if (m.dr) |*dr| {
+                 const dw = c.hidden;
+                 for (0..c.dspark_taps.slice().len) |j| try e.ops.copyRows(e.s, prompt.tapRows(e, ch, j), dw * 2, dr.at + j * dw * 2, dr.taps_w * 2, dw * 2, ch.n);
+@@ -782,6 +787,22 @@
+                 const host = try m.promptLogitsHost();
+                 @memcpy(out[i * host.len ..][0..host.len], host);
+             }
++        }
++        if (grouped_head) {
++            const rows = inputs.len;
++            const local = try arena.take(rows * e.w.head.n * 4);
++            const shards = try arena.take(rows * m.vocab * 4);
++            const all = try arena.take(rows * m.vocab * 4);
++            try prompt.groupedHead(e, &m.ch, rows, head_x, local, shards, all);
++            if (first_ids) |ids| {
++                if (ids.len != rows) return error.BadChunk;
++                try e.ops.argmaxRows(e.s, all, m.vocab, m.vocab, rows, m.amax);
++                try m.stream.synchronize();
++                try m.ctx.d.check(m.ctx.d.api.cuMemcpyDtoH_v2(ids.ptr, m.amax, rows * 4), "grouped first tokens");
++            }
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true, .monotonic))
++                std.debug.print("rsi grouped prompt head\n", .{});
+         }
+         try m.stream.synchronize();
+         std.debug.print("{{\"group_prefill\":{d},\"input_rows\":{d}}}\n", .{ inputs.len, total });
+--- a/zig/src/families/dsv41/prompt.zig
++++ b/zig/src/families/dsv41/prompt.zig
+@@ -1423,10 +1423,8 @@
+     return ch.taps + j * ch.cap * e.c.hidden * 2;
+ }
+ 
+-/// The head on the chunk's last row (_forward_k without all_logits): the pending MoE post, collapse_norm of the row with
+-/// its pre, the head's columns (one row through the head's own group, fp32) and their gather: head_g holds the
+-/// prompt's logits, the ranks' columns in rank order.
+-pub fn head(e: *const Engine, ch: *Chunk) !void {
++/// Apply the pending MoE post and normalize the final prompt row into dest.
++pub fn lastHeadInput(e: *const Engine, ch: *Chunk, dest: u64) !void {
+     const c = e.c;
+     const n = ch.n;
+     if (ch.pending) {
+@@ -1435,11 +1433,30 @@
+     }
+     const last_h = ch.h + (n - 1) * c.hc * c.hidden * 2;
+     const last_pre = ch.pre + (n - 1) * c.hc * 4;
+-    try tri_basic.collapseNorm(e.t, last_h, last_pre, e.w.norm, ch.head_x, c.eps, 1, c.hidden);
++    try tri_basic.collapseNorm(e.t, last_h, last_pre, e.w.norm, dest, c.eps, 1, c.hidden);
++}
++
++/// Project one final row and gather its vocabulary shards in rank order.
++pub fn head(e: *const Engine, ch: *Chunk) !void {
++    try lastHeadInput(e, ch, ch.head_x);
++    const c = e.c;
+     const hl = e.w.head;
+     try mmRows(e, ch, 1, hl, ch.head_x, c.hidden, ch.head_l, .fp32, hl.n);
+     if (e.two) |t| return t.quarters(e, ch.head_l, ch.head_g, 1, t.hw, 4); // 2D: the vocabulary quarters, TP2's layout
+     try e.comm.allGather(ch.head_l, ch.head_g, hl.n, .f32, e.s);
++}
++
++/// Project one final row per independent prompt. NCCL concatenates the vocabulary shards rank-first.
++pub fn groupedHead(e: *const Engine, ch: *Chunk, rows: usize, input: u64, local: u64, shards: u64, logits: u64) !void {
++    const w = e.w.head;
++    const vocab = w.n * e.world;
++    try mmRows(e, ch, rows, w, input, e.c.hidden, local, .fp32, w.n);
++    try e.comm.allGather(local, shards, rows * w.n, .f32, e.s);
++    for (0..e.world) |rank| {
++        try e.ops.copyRows(e.s, shards + rank * rows * w.n * 4, w.n * 4,
++            logits + rank * w.n * 4, vocab * 4, w.n * 4, rows);
++    }
++    try e.ops.copyRows(e.s, logits + (rows - 1) * vocab * 4, vocab * 4, ch.head_g, vocab * 4, vocab * 4, 1);
+ }
+ 
+ /// A layer's end: the MoE's gather is pending (the next layer's attention mixes post it) and the FFN's pre_out is the

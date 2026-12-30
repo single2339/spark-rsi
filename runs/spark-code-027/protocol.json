@@ -1,0 +1,17 @@
+{
+  "source": "Zeuss5/cuda-exl3@6a1ffc34866e23f484574ce1922a8bca93eb33b2",
+  "incumbent": "023",
+  "precision": "bitwise FP32, finite, each original (projection, token, slot, column)",
+  "arms": [
+    16,
+    32
+  ],
+  "shared": "Native 64-row kernel compacted to shared work items only",
+  "routed": "Uniform-width road per layer, single launch gathers native row addresses and writes native slots; two route widths compiled",
+  "per_layer_run_order": [
+    "0,16,32,32,16,0 on even layers",
+    "0,32,16,16,32,0 on odd layers"
+  ],
+  "candidate_selection": "Require complete finite bit agreement on both ranks. Choose tile minimizing the larger rank time ratio on train, freeze for transfer. For a layer-selective fallback choose fastest eligible tile only where both repetitions on both ranks beat the mean of the two adjacent controls in training, otherwise retain native. Report all layer-selective estimates as postprocessed until implemented and run.",
+  "endpoint": "Only an independently measured faster candidate may enter the service gates. Original binary restored in each transaction."
+}

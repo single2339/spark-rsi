@@ -1,0 +1,63 @@
+{
+  "tasks": [
+    {
+      "id": "r34-valve",
+      "prompt": "Lab notes: valve A was opened. The glass tube was replaced. The final reading was 19. Copy exactly the complete sentence about the tube, including punctuation.",
+      "check": "exact",
+      "expected": "The glass tube was replaced.",
+      "max_tokens": 128
+    },
+    {
+      "id": "r34-trays",
+      "prompt": "Tray N has 15 vials, tray P has 22, and tray R has 18. Return only a JSON array of the tray labels in ascending order of vial count.",
+      "check": "json",
+      "expected": [
+        "N",
+        "R",
+        "P"
+      ],
+      "max_tokens": 128
+    },
+    {
+      "id": "r34-drops",
+      "prompt": "Three reservoirs lost water. In liters the changes were 72 to 63, 84 to 71 and 66 to 60. Return just a JSON array of the three positive losses in order.",
+      "check": "json",
+      "expected": [
+        9,
+        13,
+        6
+      ],
+      "max_tokens": 128
+    },
+    {
+      "id": "r34-stamp",
+      "prompt": "Report X bears the seal of the coast lab. Report Y bears the seal of the valley lab. Which lab sealed report Y? Return only the two lowercase words.",
+      "check": "exact",
+      "expected": "valley lab",
+      "max_tokens": 128
+    }
+  ],
+  "original": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 1
+  },
+  "incumbent": {
+    "parallel": 8,
+    "drafts": 1,
+    "graphs": 0,
+    "round_rows": 20
+  },
+  "hashes": {
+    "original": {
+      "head": "11392d159da0991526add0926e95324bfd45d322523cd0d7972d95ebde17955d",
+      "worker": "a9b9652f250fa9d087d81a6b084bc39db4441e991e4031ed9346b63b5defc245"
+    },
+    "candidate": {
+      "head": "f2ed30a1507198d360b7de6503c85d2ff79c3c2cbb0c4c699febcbc74591e377",
+      "worker": "acfbefad031d1157f75a7047a961ad9815615898df319f30ba01c6c9c5a31a7f"
+    }
+  },
+  "repeats": 4,
+  "scope": "Real natural responses, paired original vs frozen 023. Joint oracle diagnostic not served."
+}

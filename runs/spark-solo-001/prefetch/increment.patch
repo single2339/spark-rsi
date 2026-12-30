@@ -1,0 +1,17 @@
+--- a/zig/src/families/dsv41/model.zig
++++ b/zig/src/families/dsv41/model.zig
+@@ -821,6 +821,14 @@
+         m.joinAhead(); // a prompt chunk's Engram read-ahead shares the host buffers a round's Engram reads use
+         const e = &m.eng;
+         if (m.prof) try m.stream.synchronize(); // (the GPU idle, so the issue time shows whether the host keeps it fed)
++        const saved_prefetch = m.rd.pf;
++        if (m.graphs == null and absorb.len == 1 and saved_prefetch != null and !m.rd.pf_out) {
++            m.rd.pf = null;
++            const Notice = struct { var seen = std.atomic.Value(bool).init(false); };
++            if (!Notice.seen.load(.monotonic) and !Notice.seen.swap(true, .monotonic))
++                std.debug.print("rsi solo skip prefetch\n", .{});
++        }
++        defer m.rd.pf = saved_prefetch;
+         const t0 = m.now();
+         try round.forward(e, &m.rd, &m.ch, &m.caches, m.rings, if (m.eh) |*x| x else null, &.{}, rows, m.pool_cap, null, if (m.graphs) |*g| g else null);
+         if (m.prof) {

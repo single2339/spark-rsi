@@ -1,0 +1,5 @@
+{
+  "parent": "023",
+  "candidate": "Use a single ordinary wq_b EXL3 operation for consecutive prompt chunks whose combined rows fit 128, retaining separate causal/KV state. Production RMSNorm produces contiguous inputs and RoPE consumes its own output slice.",
+  "gate": "Use frozen service tasks, four paired FIFO requests and four repetitions per split. Quality and SLO must pass; accept strictly positive paired mean on each split. Audit against deployed original and direct parent regardless of outcome."
+}
