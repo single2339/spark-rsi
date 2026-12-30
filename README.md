@@ -1,3 +1,15 @@
+# Spark RSI · 双 DGX Spark 推理调优
+
+[中文使用指南](README.zh-CN.md) · [实验记录](README.spark.md) · [引擎参数与恢复](docs/spark-engine.md) · [单请求解码分析](docs/spark-single-stream-rsi-009.md)
+
+本分支把 RRSI 的迭代方法用于 TensorFold。控制器根据双机实测结果提出下一轮候选，分别测试客户端调度、引擎参数和源码补丁。候选通过质量检查后，还要与基线做独立对照。
+
+**第一次使用**可以先按中文指南离线复核 6 道中文问答的 888 个 token ID。连接设备前请核对本机配置。`engine-check` 和 `engine-evolve` 都会重载双机服务。
+
+下方保留上游 RRSI 英文文档。其中的安装命令克隆上游仓库。要运行 Spark 实验，请使用[本分支的安装步骤](README.zh-CN.md#本地安装)。
+
+---
+
 # RRSI: Regularized Recursive Self-Improvement of Agent Harnesses
 
 Check out our [paper](https://arxiv.org/abs/2609.24972) and [project page](https://regularized-rsi.com/) for more details.
